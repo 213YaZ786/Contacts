@@ -2,7 +2,8 @@ package com.yaz.contacts.ui.theme
 
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MaterialExpressiveTheme
+import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
@@ -44,7 +45,16 @@ fun AppTheme(
 
     val typography = remember(textScale) { AppTypography.scaled(textScale) }
 
-    MaterialTheme(colorScheme = colors, typography = typography, content = content)
+    // Material 3 Expressive (Suite U19, 2026-12-03): the theme with its expressive springs, as Frontr's Theme.kt.
+    // https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/MaterialTheme.kt#MaterialExpressiveTheme
+    // https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/MotionScheme.kt#expressive
+    // Shapes left null: MaterialExpressiveTheme's own Shapes(), as MaterialTheme's before.
+    MaterialExpressiveTheme(
+        colorScheme = colors,
+        motionScheme = MotionScheme.expressive(),
+        typography = typography,
+        content = content
+    )
 }
 
 /** Text size steps offered in Settings. Applied on top of Android's own font size. */

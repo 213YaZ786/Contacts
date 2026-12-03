@@ -10,11 +10,6 @@ import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.Preview
 import androidx.camera.core.SurfaceRequest
 import androidx.camera.lifecycle.ProcessCameraProvider
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -100,10 +95,17 @@ fun ScanScreen(onBack: () -> Unit, onCard: (String) -> Unit) {
         }
         Box(Modifier.fillMaxSize()) {
             Camera(onText = { found(it) })
-            // A square to aim with, breathing gently.
-            val t by rememberInfiniteTransition(label = "aim").animateFloat(0.92f, 1f, infiniteRepeatable(tween(1100), RepeatMode.Reverse), label = "aim")
+            // A square to aim with, breathing gently: its size springs in and out on the theme's slow spatial spec (Suite U19).
+            val aim = remember { androidx.compose.animation.core.Animatable(1f) }
+            val breathe = MaterialTheme.motionScheme.slowSpatialSpec<Float>()
+            LaunchedEffect(Unit) {
+                while (true) {
+                    aim.animateTo(0.92f, breathe)
+                    aim.animateTo(1f, breathe)
+                }
+            }
             Canvas(Modifier.align(Alignment.Center).widthIn(max = 320.dp).fillMaxWidth(0.7f).aspectRatio(1f)) {
-                val side = size.minDimension * t
+                val side = size.minDimension * aim.value
                 val o = Offset((size.width - side) / 2f, (size.height - side) / 2f)
                 drawRoundRect(Color.White.copy(alpha = 0.9f), o, Size(side, side), CornerRadius(28.dp.toPx()), style = Stroke(3.dp.toPx()))
             }

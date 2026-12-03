@@ -2,7 +2,6 @@ package com.yaz.contacts.feature.contact
 
 import android.provider.ContactsContract
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -210,7 +209,8 @@ private val CONTROLS = 270.dp
 @Composable
 fun Poster(name: String, photo: ImageBitmap?, look: Look, modifier: Modifier, onFrame: ((Look) -> Unit)? = null) {
     val pop = remember { Animatable(0.94f) }
-    LaunchedEffect(Unit) { pop.animateTo(1f, spring(dampingRatio = 0.6f, stiffness = 300f)) }
+    val popSpec = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
+    LaunchedEffect(Unit) { pop.animateTo(1f, popSpec) }
     val tone = if (look.color != 0) Color(look.color) else MaterialTheme.colorScheme.primary
     // The gesture reads the framing as it is now, not as it was when the finger came down.
     val current by androidx.compose.runtime.rememberUpdatedState(look)

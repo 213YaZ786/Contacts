@@ -1,11 +1,8 @@
 package com.yaz.contacts.feature.main
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -85,17 +82,13 @@ private fun TitleChoice(title: String, onClick: () -> Unit) {
  */
 @Composable
 private fun TidyButton(waiting: Boolean, onClick: () -> Unit) {
-    val loop = androidx.compose.animation.core.rememberInfiniteTransition(label = "tidy")
-    val breath by loop.animateFloat(
-        0.55f, 1f,
-        androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(900), androidx.compose.animation.core.RepeatMode.Reverse),
-        label = "dot"
-    )
+    // The shake on the theme's fast spatial spring (Suite U19); the dot rests as Material's small badge does.
+    val jolt = androidx.compose.material3.MaterialTheme.motionScheme.fastSpatialSpec<Float>()
     val shake = remember { androidx.compose.animation.core.Animatable(0f) }
     androidx.compose.runtime.LaunchedEffect(waiting) {
         while (waiting) {
             kotlinx.coroutines.delay(4_000)
-            for (angle in listOf(-14f, 12f, -9f, 6f, -3f, 0f)) shake.animateTo(angle, androidx.compose.animation.core.tween(60))
+            for (angle in listOf(-14f, 12f, -9f, 6f, -3f, 0f)) shake.animateTo(angle, jolt)
         }
         shake.snapTo(0f)
     }
@@ -106,9 +99,8 @@ private fun TidyButton(waiting: Boolean, onClick: () -> Unit) {
                 .align(Alignment.TopEnd)
                 .padding(top = 2.dp, end = 2.dp)
                 .size(14.dp)
-                .graphicsLayer { scaleX = 0.85f + 0.15f * breath; scaleY = 0.85f + 0.15f * breath; alpha = 0.6f + 0.4f * breath }
-                .background(androidx.compose.ui.graphics.Color(0xFFE53935), androidx.compose.foundation.shape.CircleShape)
-                .border(2.dp, androidx.compose.material3.MaterialTheme.colorScheme.surface, androidx.compose.foundation.shape.CircleShape)
+                // Material's badge colour, with no ring around it (no border effect, Suite U19).
+                .background(androidx.compose.material3.MaterialTheme.colorScheme.error, androidx.compose.foundation.shape.CircleShape)
         )
     }
 }

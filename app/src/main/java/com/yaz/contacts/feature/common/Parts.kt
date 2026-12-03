@@ -3,7 +3,6 @@ package com.yaz.contacts.feature.common
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -197,13 +196,14 @@ fun BoxScope.UndoPill(state: UndoState, bottom: androidx.compose.ui.unit.Dp = 24
     LaunchedEffect(shown?.at) {
         if (shown == null) return@LaunchedEffect
         ring.snapTo(1f)
+        // A countdown, not a motion: the ring drains at an even pace over the undo's own time, so it keeps its tween.
         ring.animateTo(0f, tween(UNDO_MS, easing = LinearEasing))
         state.clear()
     }
     AnimatedVisibility(
         visible = shown != null,
-        enter = slideInVertically(spring(dampingRatio = 0.6f)) { it } + fadeIn(),
-        exit = slideOutVertically { it } + fadeOut(),
+        enter = slideInVertically(MaterialTheme.motionScheme.defaultSpatialSpec()) { it } + fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()),
+        exit = slideOutVertically(MaterialTheme.motionScheme.fastSpatialSpec()) { it } + fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()),
         modifier = Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.navigationBars).padding(bottom = bottom, start = 16.dp, end = 16.dp)
     ) {
         var last by remember { mutableStateOf<UndoState.Undo?>(null) }

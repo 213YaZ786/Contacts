@@ -9,7 +9,6 @@ import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -106,7 +105,9 @@ import org.koin.compose.koinInject
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun ContactScreen(id: Long, onBack: () -> Unit, onEdit: (Long) -> Unit, onDeleted: () -> Unit, onMoved: (Long) -> Unit = { onDeleted() }, onScan: () -> Unit = {}, onPoster: (Long) -> Unit = {}, onTap: () -> Unit = {}, onPrivate: (String) -> Unit = { onDeleted() }, onGive: (Long) -> Unit = {}) {
+fun ContactScreen(id: Long, onBack: () -> Unit, onEdit: (Long) -> Unit, onDeleted: () -> Unit, onMoved: (Long) -> Unit = { onDeleted() }, onScan: () -> Unit = {}, onPoster: (Long) -> Unit = {}, onTap: () -> Unit = {}, onPrivate: (String) -> Unit = { onDeleted() }, onGive: (Long) -> Unit = {},
+    // The contact as the store reads it; a screenshot test gives a fixed one, the phone's store being empty on the JVM.
+    shown: Details? = null) {
     val store: ContactStore = koinInject()
     val writer: ContactWriter = koinInject()
     val trash: Trash = koinInject()
@@ -125,8 +126,8 @@ fun ContactScreen(id: Long, onBack: () -> Unit, onEdit: (Long) -> Unit, onDelete
     LaunchedEffect(Unit) { store.refresh() }
 
     var loaded by remember { mutableStateOf(false) }
-    val details by produceState<Details?>(null, id, changes) {
-        value = store.details(id)
+    val details by produceState<Details?>(shown, id, changes) {
+        value = shown ?: store.details(id)
         loaded = true
     }
     var deleting by remember { mutableStateOf(false) }
@@ -325,7 +326,8 @@ fun ContactScreen(id: Long, onBack: () -> Unit, onEdit: (Long) -> Unit, onDelete
 @Composable
 private fun Header(d: Details) {
     val pop = remember { Animatable(0.6f) }
-    LaunchedEffect(Unit) { pop.animateTo(1f, spring(dampingRatio = 0.5f, stiffness = 380f)) }
+    val popSpec = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
+    LaunchedEffect(Unit) { pop.animateTo(1f, popSpec) }
     val ring = d.look.color.takeIf { it != 0 }?.let { Color(it) }
     val context = LocalContext.current
     val phonetic = listOf(d.name.phoneticGiven, d.name.phoneticMiddle, d.name.phoneticFamily).filter { it.isNotBlank() }.joinToString(" ")

@@ -96,7 +96,7 @@ fun ChooseScreen(adding: Details?, onClose: () -> Unit, onNew: () -> Unit, onExi
                     shape = shape,
                     color = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary,
-                    shadowElevation = 4.dp,
+                    // A filled card rests flat (Material's Level0 for a card on the page, Suite U19): its colour sets it apart.
                     onClick = {
                         haptics.firm()
                         onNew()

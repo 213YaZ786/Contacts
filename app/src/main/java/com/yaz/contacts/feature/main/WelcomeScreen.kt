@@ -51,7 +51,6 @@ import com.yaz.contacts.core.update.Updates
 import com.yaz.contacts.ui.component.BoldButton
 import com.yaz.contacts.ui.component.LoadingMark
 import com.yaz.contacts.ui.component.SetupTile
-import com.yaz.contacts.ui.component.SetupTileDialog
 import com.yaz.contacts.ui.component.SetupTileGrid
 import com.yaz.contacts.ui.component.leftText
 import com.yaz.contacts.ui.component.requiredDone
@@ -140,8 +139,6 @@ fun WelcomeScreen(reopened: Boolean = false, onStart: () -> Unit) {
     // the tile keeps its tap for whoever dismissed it.
     var asked by rememberSaveable { mutableStateOf(false) }
     val steps = rememberSetupTiles(setup, asked) { asked = true }
-    // The tile whose long press is open (its id), "" when none.
-    var explained by rememberSaveable { mutableStateOf("") }
 
     LaunchedEffect(Unit) {
         if (!asked && setup.step == SetupStep.CONTACTS) {
@@ -150,11 +147,8 @@ fun WelcomeScreen(reopened: Boolean = false, onStart: () -> Unit) {
         }
     }
 
-    WelcomeContent(steps, reopened, onStart) { explained = it.id }
-
-    steps.firstOrNull { it.id == explained }?.let { tile ->
-        SetupTileDialog(tile, onDismiss = { explained = "" })
-    }
+    // A tile's long press does its tap (the kit's SetupTileGrid, 2026-12-02): no pane that only shows text.
+    WelcomeContent(steps, reopened, onStart)
 }
 
 /**
@@ -164,7 +158,7 @@ fun WelcomeScreen(reopened: Boolean = false, onStart: () -> Unit) {
  * https://github.com/213YaZ786/Language/blob/main/app/src/main/java/com/yaz/language/feature/welcome/WelcomeScreen.kt#WelcomeContent
  */
 @Composable
-internal fun WelcomeContent(tiles: List<SetupTile>, reopened: Boolean, onStart: () -> Unit, onExplain: (SetupTile) -> Unit = {}) {
+internal fun WelcomeContent(tiles: List<SetupTile>, reopened: Boolean, onStart: () -> Unit) {
     val steps = tiles
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -185,7 +179,7 @@ internal fun WelcomeContent(tiles: List<SetupTile>, reopened: Boolean, onStart: 
             Spacer(Modifier.height(8.dp))
             Text(steps.leftText(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
             Spacer(Modifier.height(24.dp))
-            SetupTileGrid(steps, onExplain)
+            SetupTileGrid(steps)
 
             Spacer(Modifier.height(32.dp))
             // Without the contacts permission the app cannot work: Start waits for it (the required tile).

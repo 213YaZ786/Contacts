@@ -4,7 +4,6 @@ import android.graphics.Bitmap
 import android.os.VibrationEffect
 import android.os.Vibrator
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -85,7 +84,8 @@ fun QrDialog(d: Details, onDismiss: () -> Unit) {
     val shown = if (android.provider.ContactsContract.isProfileId(d.id)) com.yaz.contacts.core.contacts.Shareable.keep(d, keptBack) else d
     val code by produceState<ImageBitmap?>(null, shown) { value = withContext(Dispatchers.Default) { qr(VCard.short(shown, look = android.provider.ContactsContract.isProfileId(d.id))) } }
     val pop = remember { Animatable(0.85f) }
-    LaunchedEffect(code) { if (code != null) pop.animateTo(1f, spring(dampingRatio = 0.55f, stiffness = 400f)) }
+    val popSpec = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
+    LaunchedEffect(code) { if (code != null) pop.animateTo(1f, popSpec) }
     ZoneAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(d.display, textAlign = TextAlign.Center) },

@@ -135,7 +135,10 @@ fun PersonTheme(seed: Color?, content: @Composable () -> Unit) {
     val base = MaterialTheme.colorScheme
     val scheme = remember(seed, base) { PersonColours.scheme(seed, base) }
     MaterialTheme(colorScheme = scheme, typography = MaterialTheme.typography, shapes = MaterialTheme.shapes) {
-        val look = rememberGlassLook(scheme, LocalGlass.current != null)
+        // The window's quiet glass kept on the person's colours, as Dialer's Poster keeps it:
+        // https://github.com/213YaZ786/Dialer/blob/main/app/src/main/java/com/yaz/dialer/feature/call/Poster.kt
+        val outer = LocalGlass.current
+        val look = rememberGlassLook(scheme, outer != null, quiet = outer?.quiet ?: false)
         CompositionLocalProvider(LocalGlass provides look, LocalContentColor provides scheme.onBackground) {
             Box(Modifier.fillMaxSize().glassGround(look, scheme.background)) { content() }
         }

@@ -85,7 +85,11 @@ sealed interface Filter {
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun ListScreen(onOpen: (Long) -> Unit, onOpenPrivate: (String) -> Unit, onMakeMe: () -> Unit, onOpenSettings: () -> Unit, onOpenTidy: () -> Unit, onImport: (android.net.Uri) -> Unit = {}, onImportText: (String) -> Unit = {}) {
+fun ListScreen(
+    onOpen: (Long) -> Unit, onOpenPrivate: (String) -> Unit, onMakeMe: () -> Unit, onOpenSettings: () -> Unit, onOpenTidy: () -> Unit, onImport: (android.net.Uri) -> Unit = {}, onImportText: (String) -> Unit = {},
+    // Everyone, as the store reads them; a screenshot test gives fixed people here, the phone's store being empty on the JVM.
+    all: List<Contact>? = koinInject<ContactStore>().contacts.collectAsState().value
+) {
     val store: ContactStore = koinInject()
     val settingsStore: SettingsStore = koinInject()
     val settings by settingsStore.settings.collectAsState()
@@ -93,7 +97,6 @@ fun ListScreen(onOpen: (Long) -> Unit, onOpenPrivate: (String) -> Unit, onMakeMe
     val importer = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri -> uri?.let(onImport) }
     val importScope = androidx.compose.runtime.rememberCoroutineScope()
     val firstHaptics = rememberHaptics()
-    val all by store.contacts.collectAsState()
     val groups by store.groups.collectAsState()
     val privateBook: com.yaz.contacts.data.contacts.PrivateBook = koinInject()
     val hidden by privateBook.people.collectAsState()

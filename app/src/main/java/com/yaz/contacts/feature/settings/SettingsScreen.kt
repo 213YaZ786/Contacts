@@ -60,7 +60,6 @@ import com.yaz.contacts.ui.component.SettingsSection
 import com.yaz.contacts.ui.component.SettingsSectionTitle
 import com.yaz.contacts.ui.component.SettingsSwitchTile
 import com.yaz.contacts.ui.component.SettingsTile
-import com.yaz.contacts.ui.component.SettingsTileDialogs
 import com.yaz.contacts.ui.component.SettingsTileGrid
 import com.yaz.contacts.ui.component.ZoneAlertDialog
 import com.yaz.contacts.ui.component.leftText
@@ -91,8 +90,6 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = koinViewMo
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
     var dialog by rememberSaveable { mutableStateOf(OpenDialog.NONE) }
-    // The tile whose long press is open (its id), "" when none.
-    var tileId by rememberSaveable { mutableStateOf("") }
     var sectionId by rememberSaveable { mutableStateOf(CONTACTS.id) }
     val section = SECTIONS.first { it.id == sectionId }
     // On a phone every section starts folded; the one open stays open across a turn of the screen.
@@ -264,7 +261,7 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = koinViewMo
     val page: @Composable ColumnScope.(SettingsSection) -> Unit = { which ->
         SettingsSectionTitle(which.title)
         val list: List<SettingsTile> = tiles[which].orEmpty() + actions[which].orEmpty()
-        if (list.isNotEmpty()) SettingsTileGrid(list) { tileId = it.id }
+        if (list.isNotEmpty()) SettingsTileGrid(list)
     }
 
     // The window decides: a list and a page side by side from Medium up, as a phone held upright
@@ -303,7 +300,7 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = koinViewMo
                         Spacer(Modifier.height(24.dp))
                         SettingsFoldedSections(SECTIONS, open = openSection, onOpen = { openId = it?.id.orEmpty() }) { which ->
                             val list: List<SettingsTile> = tiles[which].orEmpty() + actions[which].orEmpty()
-                            if (list.isNotEmpty()) SettingsTileGrid(list) { tileId = it.id }
+                            if (list.isNotEmpty()) SettingsTileGrid(list)
                         }
                         Spacer(Modifier.height(24.dp))
                         Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
@@ -313,9 +310,7 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = koinViewMo
         }
     }
 
-    (tiles.values.flatten() + actions.values.flatten()).firstOrNull { it.id == tileId }?.let { tile ->
-        SettingsTileDialogs(tile, onDismiss = { tileId = "" })
-    }
+    // A tile's long press does its tap (the kit's SettingsTileGrid, 2026-12-02): no pane that only shows text.
 
     when (dialog) {
         OpenDialog.THEME -> ChoiceDialog(

@@ -12,13 +12,10 @@ import android.nfc.tech.IsoDep
 import android.nfc.tech.Ndef
 import android.provider.Settings
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
@@ -318,8 +315,14 @@ fun TapScreen(give: Boolean, own: Boolean = true, me: Details?, mePhoto: ImageBi
  */
 @Composable
 private fun Stage(me: Details?, mePhoto: ImageBitmap?, receiving: Boolean, touch: Touch, modifier: Modifier) {
-    val breath by rememberInfiniteTransition(label = "edge").animateFloat(0.55f, 1f, infiniteRepeatable(tween(1100), RepeatMode.Reverse), label = "breath")
-    val shimmer by rememberInfiniteTransition(label = "shimmer").animateFloat(-0.3f, 1.3f, infiniteRepeatable(tween(1800, easing = LinearEasing)), label = "x")
+    // On the theme's springs (Suite U19): the edge's light on the slow effects spec, the shimmer's travel on the slow spatial one.
+    val motion = MaterialTheme.motionScheme
+    val edge = remember { Animatable(1f) }
+    val sweep = remember { Animatable(-0.3f) }
+    LaunchedEffect(Unit) { while (true) { edge.animateTo(0.55f, motion.slowEffectsSpec()); edge.animateTo(1f, motion.slowEffectsSpec()) } }
+    LaunchedEffect(Unit) { while (true) { sweep.snapTo(-0.3f); sweep.animateTo(1.3f, motion.slowSpatialSpec()) } }
+    val breath = edge.value
+    val shimmer = sweep.value
     // The wave's travel, 0 to 1, and the poster it carries (in heights of the stage, up is negative).
     val wave = remember { Animatable(0f) }
     val ride = remember { Animatable(0f) }
@@ -333,26 +336,26 @@ private fun Stage(me: Details?, mePhoto: ImageBitmap?, receiving: Boolean, touch
             }
             Touch.Sent -> {
                 wave.snapTo(0f)
-                launch { wave.animateTo(1f, tween(1100, easing = FastOutSlowInEasing)) }
+                launch { wave.animateTo(1f, motion.slowSpatialSpec()) }
                 delay(220)
                 // Pushed up by the crest, out through the top edge.
-                launch { fade.animateTo(0f, tween(520)) }
-                ride.animateTo(-1.25f, tween(640, easing = FastOutSlowInEasing))
+                launch { fade.animateTo(0f, motion.defaultEffectsSpec()) }
+                ride.animateTo(-1.25f, motion.defaultSpatialSpec())
                 delay(700)
                 // Still the user's card: it comes back up from below.
                 ride.snapTo(0.6f)
-                launch { fade.animateTo(1f, tween(300)) }
-                ride.animateTo(0f, spring(dampingRatio = 0.8f, stiffness = 220f))
+                launch { fade.animateTo(1f, motion.fastEffectsSpec()) }
+                ride.animateTo(0f, motion.defaultSpatialSpec())
             }
             is Touch.Got -> {
                 wave.snapTo(0f)
                 ride.snapTo(-1.25f)
                 fade.snapTo(0f)
-                launch { wave.animateTo(1f, tween(1100, easing = FastOutSlowInEasing)) }
+                launch { wave.animateTo(1f, motion.slowSpatialSpec()) }
                 delay(120)
                 // Carried in from the top edge on the crest.
-                launch { fade.animateTo(1f, tween(380)) }
-                ride.animateTo(0f, spring(dampingRatio = 0.82f, stiffness = 170f))
+                launch { fade.animateTo(1f, motion.defaultEffectsSpec()) }
+                ride.animateTo(0f, motion.slowSpatialSpec())
             }
         }
     }
@@ -449,10 +452,12 @@ private fun NfcSwitchStep(turnOn: Boolean, done: Boolean, title: String, action:
     val track = MaterialTheme.colorScheme.outlineVariant
     val knob = MaterialTheme.colorScheme.surface
     val finger = MaterialTheme.colorScheme.onSurface
-    // One loop: the finger comes, taps, the knob slides and the track fills or empties, a pause, back.
+    // One loop: the finger comes, taps, the knob slides and the track fills or empties, a pause, back. A clock that
+    // runs evenly from 0 to 1, read as a script of phases below, not a motion between two states: it keeps its tween.
     val loop by rememberInfiniteTransition(label = "switch").animateFloat(0f, 1f, infiniteRepeatable(tween(2400, easing = LinearEasing)), label = "t")
     val tick = remember { Animatable(0f) }
-    LaunchedEffect(done) { if (done) tick.animateTo(1f, spring(dampingRatio = 0.5f, stiffness = 300f)) else tick.snapTo(0f) }
+    val tickSpec = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
+    LaunchedEffect(done) { if (done) tick.animateTo(1f, tickSpec) else tick.snapTo(0f) }
     Column(modifier.padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         Box(Modifier.width(200.dp).aspectRatio(1.6f), contentAlignment = Alignment.Center) {
             Canvas(Modifier.fillMaxSize()) {

@@ -15,6 +15,10 @@ class UpdatesTest {
         assertFalse(Updates.isNewer("0.3.4", "0.3.4"))
         assertFalse(Updates.isNewer("0.3.4", "0.3.4-debug"))
         assertTrue(Updates.isNewer("0.3.5", "0.3.4-debug"))
+        // The calendar scheme YYYY.M.N (Suite.md U17): above the old one, then release after release in a month.
+        assertTrue(Updates.isNewer("2026.12.0", "2.15.40"))
+        assertTrue(Updates.isNewer("2026.12.1", "2026.12.0"))
+        assertFalse(Updates.isNewer("2026.12.0", "2026.12.0"))
     }
 
     @Test

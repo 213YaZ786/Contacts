@@ -1,0 +1,78 @@
+package com.yaz.contacts.screenshot
+
+import android.Manifest
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.performClick
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.yaz.contacts.core.contacts.Contact
+import com.yaz.contacts.feature.list.ListScreen
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * The list's three tabs, For you, All and Favorites, full and empty, drawn by the app's own ListScreen over People's
+ * fixed people (its `all`, the store being empty on the JVM). Written as Frontr's SettingsScreenshotTest, a tab reached
+ * by a tap on the dock as the user reaches it
+ * https://github.com/213YaZ786/Frontr/blob/main/app/src/test/java/com/frontr/app/screenshot/SettingsScreenshotTest.kt
+ */
+@RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(application = android.app.Application::class, sdk = [36])
+class ListScreenshotTest : ScreenshotBase() {
+
+    private fun allowContacts() {
+        shadowOf(compose.activity.application).grantPermissions(Manifest.permission.READ_CONTACTS, Manifest.permission.WRITE_CONTACTS)
+    }
+
+    // The dock's items are icons named for TalkBack.
+    private fun tab(name: String?) = {
+        if (name != null) compose.onAllNodesWithContentDescription(name).onFirst().performClick()
+    }
+
+    private fun list(name: String, people: List<Contact>?, tab: String? = null, plain: Boolean = false) {
+        allowContacts()
+        capture(name, interact = tab(tab), plain = plain) {
+            ListScreen(onOpen = {}, onOpenPrivate = {}, onMakeMe = {}, onOpenSettings = {}, onOpenTidy = {}, all = people)
+        }
+    }
+
+    @Test
+    fun all() = list("list_all", People.everyone)
+
+    @Test
+    fun allPlain() = list("list_all", People.everyone, plain = true)
+
+    @Test
+    fun forYou() = list("list_for_you", People.everyone, tab = "For you")
+
+    @Test
+    fun favorites() = list("list_favorites", People.everyone, tab = "Favorites")
+
+    // Nobody yet: the first import page, on every tab.
+    @Test
+    fun noOne() = list("list_empty", emptyList())
+
+    @Test
+    fun forYouEmpty() = list("list_for_you_empty", People.quiet, tab = "For you")
+
+    @Test
+    fun favoritesEmpty() = list("list_favorites_empty", People.quiet, tab = "Favorites")
+
+    // The contacts permission refused.
+    @Test
+    fun notAllowed() = capture("list_not_allowed") {
+        ListScreen(onOpen = {}, onOpenPrivate = {}, onMakeMe = {}, onOpenSettings = {}, onOpenTidy = {}, all = People.everyone)
+    }
+
+    @Test
+    fun allEdge() {
+        allowContacts()
+        captureEdge("list_all") {
+            ListScreen(onOpen = {}, onOpenPrivate = {}, onMakeMe = {}, onOpenSettings = {}, onOpenTidy = {}, all = People.everyone)
+        }
+    }
+}

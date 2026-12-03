@@ -2,7 +2,6 @@ package com.yaz.contacts.feature.list
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -92,7 +91,7 @@ internal fun FirstImport(padding: PaddingValues, onImportFile: () -> Unit, onImp
 private fun Steps(title: String, steps: List<String>) {
     val haptics = rememberHaptics()
     var open by rememberSaveable(title) { mutableStateOf(false) }
-    val turn by animateFloatAsState(if (open) 180f else 0f, spring(dampingRatio = 0.6f, stiffness = 500f), label = "turn")
+    val turn by animateFloatAsState(if (open) 180f else 0f, MaterialTheme.motionScheme.fastSpatialSpec(), label = "turn")
     // A card on the page: Material 3's extra large corner, 28 dp (ShapeDefaults,
     // https://developer.android.com/reference/kotlin/androidx/compose/material3/ShapeDefaults).
     ZoneSurface(shape = ShapeDefaults.ExtraLarge, onClick = { haptics.tick(); open = !open }, modifier = Modifier.fillMaxWidth()) {
