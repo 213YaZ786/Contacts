@@ -72,12 +72,13 @@ internal fun FirstImport(padding: PaddingValues, onImportFile: () -> Unit, onImp
                 Text("From the SIM card")
             }
             Spacer(Modifier.height(24.dp))
-            Text("Take them out of your old phone into a .vcf file, then import it here", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+            // A heading over the steps folded per phone, each step one short line.
+            Text("From your old phone", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
             Spacer(Modifier.height(12.dp))
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Steps("Android, Google Contacts", listOf("Open Contacts", "Fix & manage", "Export to file", "Choose the account, then save the .vcf"))
+                Steps("Android, Google Contacts", listOf("Open Contacts", "Fix & manage", "Export to file", "Choose the account", "Save the .vcf"))
                 Steps("Samsung Galaxy", listOf("Open Contacts", "Menu ☰", "Manage contacts", "Import or export contacts", "Export"))
-                Steps("iPhone", listOf("Open Contacts", "Lists", "Hold All contacts", "Export, then send the file to this phone"))
+                Steps("iPhone", listOf("Open Contacts", "Lists", "Hold All contacts", "Export", "Send the file to this phone"))
             }
             // Room for the round add button floating over the end of the page.
             Spacer(Modifier.height(96.dp))

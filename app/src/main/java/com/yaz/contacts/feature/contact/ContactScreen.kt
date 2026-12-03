@@ -175,7 +175,7 @@ fun ContactScreen(id: Long, onBack: () -> Unit, onEdit: (Long) -> Unit, onDelete
             d == null && !loaded -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { LoadingMark(size = 72.dp) }
             d == null -> EmptyZone(
                 title = "This contact is gone",
-                message = "It was deleted or merged into another one.",
+                message = "",
                 icon = AppIcons.Person,
                 modifier = Modifier.fillMaxSize().padding(padding)
             )
@@ -270,11 +270,8 @@ fun ContactScreen(id: Long, onBack: () -> Unit, onEdit: (Long) -> Unit, onDelete
         icon = { Icon(AppIcons.Lock, null) },
         title = { Text("Keep ${d.display.ifBlank { "them" }} private?") },
         text = {
-            Text(
-                "They leave the phone's contacts" + (d.accounts.firstOrNull { it.type != null }?.let { " and ${accountLabel(it)}" } ?: "") +
-                    " and stay only in Contacts, sealed on this phone. Dialer and SMS still show their name; other apps no longer see them. " +
-                    "They are in your encrypted backup."
-            )
+            // One short line: where they go, and the synced account they leave when they have one.
+            Text("Sealed in Contacts, out of " + (d.accounts.firstOrNull { it.type != null }?.let { accountLabel(it) } ?: "other apps"))
         },
         confirmButton = {
             BoldButton(filled = true, onClick = {
@@ -458,7 +455,7 @@ private fun rememberSayName(spoken: String): () -> Unit {
                 else {
                     // No voice on this phone: said, and Android's page to add one.
                     voice = null
-                    android.widget.Toast.makeText(context, "This phone has no voice to read names: add one in Android's settings.", android.widget.Toast.LENGTH_LONG).show()
+                    android.widget.Toast.makeText(context, "No voice to read names", android.widget.Toast.LENGTH_LONG).show()
                     runCatching { context.startActivity(android.content.Intent("com.android.settings.TTS_SETTINGS").addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
                 }
             }
@@ -498,7 +495,7 @@ private fun KeepBackDialog(d: Details, onDismiss: () -> Unit) {
         title = { Text("What your card gives") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                Text("For your QR code and touching phones. Your name always goes.", style = MaterialTheme.typography.bodyMedium)
+                Text("Your name always goes", style = MaterialTheme.typography.bodyMedium)
                 Spacer(Modifier.height(8.dp))
                 d.phones.distinctBy { S.key("tel", it.value) }.forEach { Choice(S.key("tel", it.value), Numbers.format(context, it.value), Field.PHONE.label(context.resources, it.kind, it.custom)) }
                 d.emails.forEach { Choice(S.key("mail", it.value), it.value, Field.EMAIL.label(context.resources, it.kind, it.custom)) }
@@ -570,11 +567,11 @@ private fun Actions(d: Details, onQr: () -> Unit, onScan: () -> Unit, onTap: () 
             title = { Text("Share ${d.display}") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ShareChoice(AppIcons.ContactPage, "As a contact card", "To any app: messages, mail, files") {
+                    ShareChoice(AppIcons.ContactPage, "As a contact card", "To any app") {
                         sharing = false
                         Reach.share(context, listOf(d.lookup), d.display)
                     }
-                    ShareChoice(AppIcons.QrCode, "As a QR code", "For a phone right here to scan") {
+                    ShareChoice(AppIcons.QrCode, "As a QR code", "For a phone nearby") {
                         sharing = false
                         onQr()
                     }
@@ -697,7 +694,7 @@ private fun OnThisPhone(d: Details, onRingtone: () -> Unit, onVoicemail: (Boolea
     }
     if (d.readOnly) return
     InfoZone("On this phone") {
-        InfoRow(AppIcons.Photo, "Poster", "How they fill the screen when they call", onClick = onPoster)
+        InfoRow(AppIcons.Photo, "Poster", "When they call", onClick = onPoster)
         // Keep in touch: a reminder on the list when too long has passed since a call or a message.
         var choosingEvery by remember { mutableStateOf(false) }
         val writer: ContactWriter = koinInject()
@@ -712,7 +709,6 @@ private fun OnThisPhone(d: Details, onRingtone: () -> Unit, onVoicemail: (Boolea
         if (choosingEvery) com.yaz.contacts.ui.component.ChoiceDialog(
             title = "Keep in touch",
             icon = AppIcons.History,
-            text = "Contacts reminds you when you open it, from the calls and messages of Dialer and SMS.",
             options = listOf(0 to "Off", 7 to "Every week", 14 to "Every 2 weeks", 30 to "Every month", 90 to "Every 3 months"),
             selected = d.look.every,
             onPick = { days -> scope.launch { writer.save(d, d.copy(look = d.look.copy(every = days)), null) } },
@@ -720,8 +716,8 @@ private fun OnThisPhone(d: Details, onRingtone: () -> Unit, onVoicemail: (Boolea
         )
         InfoRow(AppIcons.Ringtone, ringtone, "Ringtone", onClick = onRingtone)
         InfoRow(AppIcons.Message, tone, "Sound of their messages", onClick = onTone)
-        InfoRow(AppIcons.Vibration, d.look.vibration.ifBlank { "As the phone" }, "Vibration for their calls and messages", onClick = onVibration)
-        InfoRow(AppIcons.Palette, if (d.look.color == 0 && d.look.letters.isBlank() && d.look.emoji.isBlank()) "Your wallpaper's colour" else "Their own", "Colour and monogram on their calls and messages", onClick = onColour, trailing = d.look.color.takeIf { it != 0 }?.let { c ->
+        InfoRow(AppIcons.Vibration, d.look.vibration.ifBlank { "As the phone" }, "Vibration", onClick = onVibration)
+        InfoRow(AppIcons.Palette, if (d.look.color == 0 && d.look.letters.isBlank() && d.look.emoji.isBlank()) "Your wallpaper's colour" else "Their own", "Colour and monogram", onClick = onColour, trailing = d.look.color.takeIf { it != 0 }?.let { c ->
             { Box(Modifier.padding(end = 12.dp).size(22.dp)) { androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) { drawCircle(Color(c)) } } }
         })
         // As AOSP Contacts' QuickContactActivity (menu_send_to_voicemail): the switch flips at once and the save runs
@@ -745,7 +741,6 @@ private fun OnThisPhone(d: Details, onRingtone: () -> Unit, onVoicemail: (Boolea
             Icon(AppIcons.Voicemail, null, tint = MaterialTheme.colorScheme.primary)
             Column(Modifier.weight(1f).padding(start = 16.dp)) {
                 Text("Send their calls to voicemail", style = MaterialTheme.typography.bodyLarge)
-                Text("The phone does not ring for them", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             GlassSwitch(checked = toVoicemail, onCheckedChange = flipVoicemail)
         }
@@ -753,7 +748,6 @@ private fun OnThisPhone(d: Details, onRingtone: () -> Unit, onVoicemail: (Boolea
             Icon(AppIcons.Call, null, tint = MaterialTheme.colorScheme.primary)
             Column(Modifier.weight(1f).padding(start = 16.dp)) {
                 Text("Ring even in Do Not Disturb", style = MaterialTheme.typography.bodyLarge)
-                Text("Their calls ring when the phone is silent (in Dialer)", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             GlassSwitch(checked = bypass, onCheckedChange = flipBypass)
         }
@@ -767,16 +761,16 @@ private fun Elsewhere(d: Details, onDelete: () -> Unit, onSeparate: () -> Unit, 
     val number = d.phones.firstOrNull()?.value?.takeIf { !android.provider.ContactsContract.isProfileId(d.id) }
     InfoZone("More") {
         if (number != null && Reach.canShowCalls(context)) InfoRow(AppIcons.History, "Calls with them", "In Dialer", onClick = { Reach.calls(context, number) })
-        if (number != null) InfoRow(AppIcons.Block, "Block", if (Reach.canShowCalls(context)) "In Dialer, for calls and messages" else "Android's blocked numbers", onClick = { Reach.block(context, number) })
+        if (number != null) InfoRow(AppIcons.Block, "Block", if (Reach.canShowCalls(context)) "In Dialer" else "Android's blocked numbers", onClick = { Reach.block(context, number) })
         val scope = rememberCoroutineScope()
         val accent = MaterialTheme.colorScheme.primary.toArgb()
         val haptics = rememberHaptics()
         InfoRow(AppIcons.Add, "Add to the home screen", null, onClick = {
             scope.launch { if (com.yaz.contacts.core.handoff.Shortcuts.pin(context, d, accent)) haptics.done() else haptics.reject() }
         })
-        InfoRow(AppIcons.Account, d.accounts.joinToString(", ") { accountLabel(it) }, if (d.readOnly || android.provider.ContactsContract.isProfileId(d.id)) "Saved in" else "Saved in, tap to move", onClick = if (d.readOnly || android.provider.ContactsContract.isProfileId(d.id)) null else onMove)
+        InfoRow(AppIcons.Account, d.accounts.joinToString(", ") { accountLabel(it) }, "Saved in", onClick = if (d.readOnly || android.provider.ContactsContract.isProfileId(d.id)) null else onMove)
         if (d.raws.size > 1) InfoRow(AppIcons.PersonRemove, "Separate", "Back into ${d.raws.size} contacts", onClick = onSeparate)
-        if (!d.readOnly && !android.provider.ContactsContract.isProfileId(d.id)) InfoRow(AppIcons.Lock, "Keep private", "Only in Contacts, out of sight of other apps", onClick = onPrivate)
+        if (!d.readOnly && !android.provider.ContactsContract.isProfileId(d.id)) InfoRow(AppIcons.Lock, "Keep private", "Only in Contacts", onClick = onPrivate)
         if (!d.readOnly) InfoRow(AppIcons.Delete, "Delete", null, onClick = onDelete, tint = AlertRed)
     }
 }
@@ -793,7 +787,7 @@ private fun MoveDialog(d: Details, onDismiss: () -> Unit, onPick: (Account) -> U
         title = { Text("Move ${d.display} to") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (others.isEmpty()) Text("There is no other account on this phone. Add one in Settings > Accounts.")
+                if (others.isEmpty()) Text("No other account")
                 others.forEach { a ->
                     ZoneSurface(shape = ShapeDefaults.Large, onClick = { onPick(a) }, modifier = Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(horizontal = 18.dp, vertical = 12.dp)) {
@@ -802,7 +796,7 @@ private fun MoveDialog(d: Details, onDismiss: () -> Unit, onPick: (Account) -> U
                         }
                     }
                 }
-                Text("Its labels stay with the old account.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Labels stay behind", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         },
         confirmButton = { QuietButton(onClick = onDismiss) { Text("Cancel") } }

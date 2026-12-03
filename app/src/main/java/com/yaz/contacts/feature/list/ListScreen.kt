@@ -32,6 +32,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -88,7 +89,9 @@ sealed interface Filter {
 fun ListScreen(
     onOpen: (Long) -> Unit, onOpenPrivate: (String) -> Unit, onMakeMe: () -> Unit, onOpenSettings: () -> Unit, onOpenTidy: () -> Unit, onImport: (android.net.Uri) -> Unit = {}, onImportText: (String) -> Unit = {},
     // Everyone, as the store reads them; a screenshot test gives fixed people here, the phone's store being empty on the JVM.
-    all: List<Contact>? = koinInject<ContactStore>().contacts.collectAsState().value
+    all: List<Contact>? = koinInject<ContactStore>().contacts.collectAsState().value,
+    // People already chosen when the list opens; a screenshot test draws the choosing mode so, none by default.
+    chosenAtFirst: List<Long> = emptyList()
 ) {
     val store: ContactStore = koinInject()
     val settingsStore: SettingsStore = koinInject()
@@ -170,7 +173,7 @@ fun ListScreen(
     val scope = rememberCoroutineScope()
     var deleting by remember { mutableStateOf<List<Contact>>(emptyList()) }
     // Several people chosen at once, by a long press then taps.
-    var selectedIds by rememberSaveable { mutableStateOf(emptyList<Long>()) }
+    var selectedIds by rememberSaveable { mutableStateOf(chosenAtFirst) }
     val selected = selectedIds.toSet()
     val selecting = selected.isNotEmpty()
     fun toggle(id: Long) {
@@ -179,6 +182,8 @@ fun ListScreen(
     androidx.activity.compose.BackHandler(enabled = selecting) { selectedIds = emptyList() }
     var labelling by remember { mutableStateOf(false) }
     var choosingView by remember { mutableStateOf(false) }
+    // The height of the choosing mode's actions at the bottom, so the list ends above them.
+    var selectRoom by remember { mutableStateOf(0.dp) }
     // People saved twice: a red dot on Tidy up until they are merged or set apart.
     val tidyWaiting = remember(all) { com.yaz.contacts.core.contacts.Duplicates.find(all.orEmpty()).isNotEmpty() }
     // Back from a view of its own to the tabs, then from a side tab to everyone.
@@ -204,9 +209,34 @@ fun ListScreen(
             onOpenTidy = onOpenTidy,
             tidyWaiting = tidyWaiting,
             scroll = if (specialFilter != null) specialList else pageLists[pager.currentPage],
-            // In glass over the list, as Dialer's tabs: recent, everyone, favourites.
+            // In glass over the list, as Dialer's tabs: recent, everyone, favourites. While choosing, the mode's actions
+            // take the dock's place, Done among them, within the thumb's reach (ui-rules 26); the top keeps no Close.
             overlay = {
-                if (canRead && people.isNotEmpty() && !selecting) {
+                if (selecting) {
+                    val chosen = people.filter { it.id in selected }
+                    val density = androidx.compose.ui.platform.LocalDensity.current
+                    // Measured with the navigation bar under it, so the list ends above the actions at any font size.
+                    Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().onSizeChanged { selectRoom = with(density) { it.height.toDp() } }.windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.navigationBars).padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp), contentAlignment = Alignment.Center) {
+                        EvenRows(minSlot = 56.dp, modifier = Modifier.widthIn(max = 560.dp)) {
+                            TextControl("${chosen.size}", true) { selectedIds = if (selected.size == shown.size) emptyList() else shown.map { it.id } }
+                            IconControl(AppIcons.Share, "Share") { Reach.share(context, chosen.map { it.lookup }, "${chosen.size} contacts") }
+                            val numbers = chosen.mapNotNull { it.phones.firstOrNull() }
+                            if (numbers.isNotEmpty() && Reach.canMessage(context)) IconControl(AppIcons.Message, "Message all") { Reach.message(context, numbers) }
+                            IconControl(AppIcons.Label, "Add to a label") { labelling = true }
+                            if (chosen.size >= 2) IconControl(AppIcons.Merge, "Merge into one") {
+                                scope.launch {
+                                    if (writer.merge(chosen.map { it.id })) {
+                                        haptics.done()
+                                        selectedIds = emptyList()
+                                        undo.show("Merged into one", null)
+                                    } else haptics.reject()
+                                }
+                            }
+                            IconControl(AppIcons.Delete, "Delete", AlertRed) { deleting = chosen }
+                            TextControl("Done", false) { selectedIds = emptyList() }
+                        }
+                    }
+                } else if (canRead && people.isNotEmpty()) {
                     val position = if (specialFilter != null) -1f else pager.currentPage + pager.currentPageOffsetFraction
                     com.yaz.contacts.ui.component.FloatingDock(
                         items = listOf(
@@ -225,29 +255,7 @@ fun ListScreen(
                 }
             },
             controls = {
-                if (selecting) {
-                    val chosen = people.filter { it.id in selected }
-                    Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), contentAlignment = Alignment.Center) {
-                        EvenRows(minSlot = 56.dp, modifier = Modifier.widthIn(max = 560.dp)) {
-                            IconControl(AppIcons.Close, "Done choosing") { selectedIds = emptyList() }
-                            TextControl("${chosen.size}", true) { selectedIds = if (selected.size == shown.size) emptyList() else shown.map { it.id } }
-                            IconControl(AppIcons.Share, "Share") { Reach.share(context, chosen.map { it.lookup }, "${chosen.size} contacts") }
-                            val numbers = chosen.mapNotNull { it.phones.firstOrNull() }
-                            if (numbers.isNotEmpty() && Reach.canMessage(context)) IconControl(AppIcons.Message, "Message all") { Reach.message(context, numbers) }
-                            IconControl(AppIcons.Label, "Add to a label") { labelling = true }
-                            if (chosen.size >= 2) IconControl(AppIcons.Merge, "Merge into one") {
-                                scope.launch {
-                                    if (writer.merge(chosen.map { it.id })) {
-                                        haptics.done()
-                                        selectedIds = emptyList()
-                                        undo.show("Merged into one", null)
-                                    } else haptics.reject()
-                                }
-                            }
-                            IconControl(AppIcons.Delete, "Delete", AlertRed) { deleting = chosen }
-                        }
-                    }
-                } else if (canRead && people.isNotEmpty()) {
+                if (!selecting && canRead && people.isNotEmpty()) {
                     Row(
                         horizontalArrangement = Arrangement.Center,
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)
@@ -267,8 +275,9 @@ fun ListScreen(
                 val list = remember(people, f, query, lastTalk) { listFor(f) }
                 when {
                     !canRead -> EmptyZone(
-                        title = "Your contacts show here",
-                        message = "Allow contacts above to see them.",
+                        // One thing said; the way to allow is the setup card above.
+                        title = "Contacts not allowed",
+                        message = "",
                         icon = AppIcons.Contacts,
                         modifier = Modifier.fillMaxSize().padding(padding)
                     )
@@ -301,12 +310,8 @@ fun ListScreen(
                             Filter.Favorites -> "No favorites yet"
                             else -> "No one here yet"
                         },
-                        message = when {
-                            query.isNotBlank() -> "No name, number or email matches \"$query\"."
-                            f == Filter.Recent -> "People you call, write to or add show here for a month."
-                            f == Filter.Favorites -> "Star someone on their page or with a long press."
-                            else -> "No one here yet."
-                        },
+                        // One thing said, the title alone: no line telling how to use the app.
+                        message = "",
                         icon = if (f == Filter.Favorites) AppIcons.Star else AppIcons.Search,
                         // Centred in the room left between the header and the dock (Material 3's Scaffold padding,
                         // https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/samples/src/main/java/androidx/compose/material3/samples/ScaffoldSamples.kt);
@@ -323,7 +328,8 @@ fun ListScreen(
                         me = null,
                         onMe = { me?.let { onOpen(it.id) } ?: onMakeMe() },
                         order = order,
-                        padding = padding,
+                        // While choosing, the list ends above the mode's actions rather than the dock.
+                        padding = if (selecting) PaddingValues(top = padding.calculateTopPadding(), bottom = maxOf(padding.calculateBottomPadding(), selectRoom + 8.dp)) else padding,
                         onOpen = { id -> if (selecting) toggle(id) else onOpen(id) },
                         onDelete = { deleting = listOf(it) },
                         selected = selected,
@@ -402,7 +408,7 @@ private fun LabelChoice(groups: List<com.yaz.contacts.core.contacts.Group>, onDi
         icon = { androidx.compose.material3.Icon(AppIcons.Label, null) },
         title = { Text("Add to a label") },
         text = {
-            if (groups.isEmpty()) Text("No label yet: make one in Tidy up.")
+            if (groups.isEmpty()) Text("No label yet")
             else androidx.compose.foundation.layout.Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 groups.forEach { g ->
                     // A choice inside a dialog: Material 3's large corner, 16 dp (ShapeDefaults,
@@ -453,7 +459,7 @@ private fun PeopleList(
                 PersonLine(
                     name = if (me === NO_CARD) "My card" else me.name.ifBlank { "My card" },
                     photo = me.photo,
-                    subtitle = if (me === NO_CARD) "Make yours, to share it as a QR code" else "My card",
+                    subtitle = if (me === NO_CARD) "Make yours" else "My card",
                     starred = false,
                     onOpen = onMe
                 )
@@ -594,7 +600,7 @@ internal fun SharedWithYouCard(people: List<Contact>, onOpen: (Long) -> Unit) {
                 ) {
                     com.yaz.contacts.ui.component.ContactAvatar(title, who?.photo, 36.dp, look = who?.look?.forAvatar())
                     androidx.compose.foundation.layout.Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                        Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1)
+                        com.yaz.contacts.feature.common.WrappedName(title, MaterialTheme.typography.titleMedium)
                         Text(if (who != null) "Their card changed" else "Not in your contacts yet", style = MaterialTheme.typography.bodySmall)
                     }
                 }
@@ -633,7 +639,7 @@ internal fun BirthdayCardShown(birthdays: List<Triple<Contact, Long, Int?>>, onO
                 ) {
                     com.yaz.contacts.ui.component.ContactAvatar(c.name, c.photo, 36.dp, look = c.look?.forAvatar())
                     androidx.compose.foundation.layout.Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                        Text(c.name, style = MaterialTheme.typography.titleMedium, maxLines = 1)
+                        com.yaz.contacts.feature.common.WrappedName(c.name, MaterialTheme.typography.titleMedium)
                         Text(
                             when (wait) {
                                 0L -> "Today"
@@ -681,7 +687,7 @@ private fun PrivateList(people: List<com.yaz.contacts.data.contacts.PrivateBook.
     if (shown.isEmpty()) {
         EmptyZone(
             title = if (people.isEmpty()) "No one private" else "No one found",
-            message = if (people.isEmpty()) "Keep someone private from their page: they stay only here, sealed." else "No private contact matches \"$query\".",
+            message = "",
             icon = AppIcons.Lock,
             modifier = Modifier.fillMaxSize().padding(padding)
         )

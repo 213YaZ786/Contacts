@@ -127,7 +127,8 @@ fun TidyScreen(
                             group.forEach { c ->
                                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(end = 4.dp)) {
                                     ContactAvatar(c.name, c.photo, 32.dp)
-                                    TextButton(onClick = { onOpen(c.id) }) { Text(c.name, maxLines = 2) }
+                                    // The name whole, wrapping in its button, a long word shrinking last.
+                                    TextButton(onClick = { onOpen(c.id) }) { com.yaz.contacts.feature.common.WrappedName(c.name, MaterialTheme.typography.labelLarge) }
                                 }
                             }
                         }
@@ -141,7 +142,7 @@ fun TidyScreen(
                         }) { Text("Merge") }
                     }
                 }
-                if (duplicates.size > 1) InfoRow(AppIcons.Merge, "Merge all", "Each account keeps its own copy, shown as one person", onClick = {
+                if (duplicates.size > 1) InfoRow(AppIcons.Merge, "Merge all", null, onClick = {
                     scope.launch {
                         var done = 0
                         duplicates.forEach { if (writer.merge(it.map { c -> c.id })) done++ }
@@ -162,11 +163,11 @@ fun TidyScreen(
                 InfoRow(AppIcons.Add, "New label", null, onClick = { naming = true })
             }
             InfoZone("In and out") {
-                InfoRow(AppIcons.PhotoCamera, "Scan a contact's QR code", "From another phone or a printed card", onClick = onScan)
-                InfoRow(AppIcons.ContactPage, "Scan a business card", "Read on the phone into a new contact", onClick = onCard)
-                if (context.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_NFC)) InfoRow(AppIcons.Nfc, "Get a card by Drop", "Phones held together, or an NFC tag", onClick = onTap)
+                InfoRow(AppIcons.PhotoCamera, "Scan a contact's QR code", null, onClick = onScan)
+                InfoRow(AppIcons.ContactPage, "Scan a business card", null, onClick = onCard)
+                if (context.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_NFC)) InfoRow(AppIcons.Nfc, "Get a card by Drop", "Phone or NFC tag", onClick = onTap)
                 InfoRow(AppIcons.Download, "Import from a file", "Contact cards (.vcf)", onClick = { importer.launch(arrayOf("text/x-vcard", "text/vcard", "text/directory", "text/plain", "application/octet-stream")) })
-                InfoRow(AppIcons.Upload, "Export to a file", "All ${all.orEmpty().size} contacts as cards (.vcf)", onClick = { exporter.launch("contacts.vcf") })
+                InfoRow(AppIcons.Upload, "Export to a file", if (all.orEmpty().size == 1) "1 contact (.vcf)" else "${all.orEmpty().size} contacts (.vcf)", onClick = { exporter.launch("contacts.vcf") })
                 InfoRow(AppIcons.SimCard, "Import from the SIM card", null, onClick = {
                     scope.launch {
                         val text = Transfer.simCards(context)
@@ -179,8 +180,8 @@ fun TidyScreen(
             }
             BackupZone(known)
             InfoZone("Going back") {
-                InfoRow(AppIcons.History, "Undo changes", "Your contacts as they were, up to 30 days ago", onClick = onUndo)
-                InfoRow(AppIcons.DeleteOutline, if (inTrash.isEmpty()) "Trash: empty" else "Trash: ${inTrash.size} deleted", "Kept ${settings.trashDays} days, then gone", onClick = onTrash)
+                InfoRow(AppIcons.History, "Undo changes", "Up to 30 days back", onClick = onUndo)
+                InfoRow(AppIcons.DeleteOutline, if (inTrash.isEmpty()) "Trash: empty" else "Trash: ${inTrash.size} deleted", "Kept ${settings.trashDays} days", onClick = onTrash)
             }
             Spacer(Modifier.height(24.dp))
             Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
@@ -203,7 +204,8 @@ fun TidyScreen(
                     if (accounts.size > 1) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         accounts.forEach { a ->
                             ZoneSurface(shape = RoundedCornerShape(50), accent = a.key == account?.key, onClick = { account = a }) {
-                                Text(accountLabel(a), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp).widthIn(max = 240.dp), maxLines = 2)
+                                // An account's name whole (a long address wraps, never cut).
+                                com.yaz.contacts.feature.common.WrappedName(accountLabel(a), MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp).widthIn(max = 240.dp))
                             }
                         }
                     }

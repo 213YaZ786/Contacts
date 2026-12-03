@@ -68,7 +68,7 @@ fun KeepInTouch(people: List<Contact>, onOpen: (Long) -> Unit) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { haptics.tick(); onOpen(c.id) }.padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 6.dp)) {
                     ContactAvatar(c.name, c.photo, 36.dp, look = c.look?.forAvatar())
                     Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                        Text(c.name, style = MaterialTheme.typography.titleMedium, maxLines = 1)
+                        com.yaz.contacts.feature.common.WrappedName(c.name, MaterialTheme.typography.titleMedium)
                         Text(if (days < 14) "$days days since you talked" else "${days / 7} weeks since you talked", style = MaterialTheme.typography.bodySmall)
                     }
                     if (Reach.canMessage(context)) IconButton(onClick = { haptics.tick(); Reach.message(context, listOf(c.phones.first())) }) { Icon(AppIcons.Message, "Write to ${c.name}", tint = MaterialTheme.colorScheme.primary) }

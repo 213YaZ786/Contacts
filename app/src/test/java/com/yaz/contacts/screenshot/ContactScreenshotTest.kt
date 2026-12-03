@@ -44,4 +44,25 @@ class ContactScreenshotTest : ScreenshotBase() {
     fun longestEdge() = captureEdge("contact_long") {
         ContactScreen(id = 1, onBack = {}, onEdit = {}, onDeleted = {}, shown = People.longDetails)
     }
+
+    // The Arabic page at 200 % and 360 dp, as Frontr's UserPageScreenshotTest:
+    // https://github.com/213YaZ786/Frontr/blob/main/app/src/test/java/com/frontr/app/screenshot/UserPageScreenshotTest.kt
+    @Test
+    fun arabicEdge() = captureEdge("contact_arabic") {
+        ContactScreen(id = 2, onBack = {}, onEdit = {}, onDeleted = {}, shown = People.arabicDetails)
+    }
+
+    // A name of one word, 40 letters: it shrinks, then breaks, never cut. As Frontr's UserPageScreenshotTest:
+    // https://github.com/213YaZ786/Frontr/blob/main/app/src/test/java/com/frontr/app/screenshot/UserPageScreenshotTest.kt
+    @Test
+    fun longWord() = capture("contact_long_word") {
+        ContactScreen(id = 13, onBack = {}, onEdit = {}, onDeleted = {}, shown = People.longWordDetails)
+    }
+
+    // The same at 200 % and 360 dp:
+    // https://github.com/213YaZ786/Frontr/blob/main/app/src/test/java/com/frontr/app/screenshot/UserPageScreenshotTest.kt
+    @Test
+    fun longWordEdge() = captureEdge("contact_long_word") {
+        ContactScreen(id = 13, onBack = {}, onEdit = {}, onDeleted = {}, shown = People.longWordDetails)
+    }
 }

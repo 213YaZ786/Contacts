@@ -75,4 +75,26 @@ class ListScreenshotTest : ScreenshotBase() {
             ListScreen(onOpen = {}, onOpenPrivate = {}, onMakeMe = {}, onOpenSettings = {}, onOpenTidy = {}, all = People.everyone)
         }
     }
+
+    // Three people chosen, the long name, the Arabic one and the long word among them: the mode's actions and Done at
+    // the bottom where the dock was, no Close in the top, the list ending above them. A state drawn as Frontr's
+    // SettingsScreenshotTest draws its sections:
+    // https://github.com/213YaZ786/Frontr/blob/main/app/src/test/java/com/frontr/app/screenshot/SettingsScreenshotTest.kt
+    @Test
+    fun choosing() {
+        allowContacts()
+        capture("list_choosing") {
+            ListScreen(onOpen = {}, onOpenPrivate = {}, onMakeMe = {}, onOpenSettings = {}, onOpenTidy = {}, all = People.everyone, chosenAtFirst = listOf(1L, 2L, 13L))
+        }
+    }
+
+    // The same at 200 % and 360 dp, as Frontr's captureEdge:
+    // https://github.com/213YaZ786/Frontr/blob/main/app/src/test/java/com/frontr/app/screenshot/SettingsScreenshotTest.kt
+    @Test
+    fun choosingEdge() {
+        allowContacts()
+        captureEdge("list_choosing") {
+            ListScreen(onOpen = {}, onOpenPrivate = {}, onMakeMe = {}, onOpenSettings = {}, onOpenTidy = {}, all = People.everyone, chosenAtFirst = listOf(1L, 2L, 13L))
+        }
+    }
 }

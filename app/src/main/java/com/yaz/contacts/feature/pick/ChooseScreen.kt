@@ -82,12 +82,14 @@ fun ChooseScreen(
     // The title bare and pinned, no Close in a bar: Cancel is a button at the bottom, in the thumb's reach, and the
     // system back leaves too (Frontr's point 55, Suite U10).
     // https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/search/SearchScreen.kt#SearchScreen
+    // The buttons' measured height (PageButtons' room): the list ends above Cancel, at any font size.
+    val buttonsRoom = remember { mutableStateOf(PageButtonsRoom) }
     FloatingFrame(
-        bottom = PageButtonsRoom + 24.dp + navBottom,
+        bottom = buttonsRoom.value + 24.dp + navBottom,
         scroll = listState,
         softEdge = true,
         overlay = {
-            PageButtons(Modifier.align(Alignment.BottomCenter)) {
+            PageButtons(Modifier.align(Alignment.BottomCenter), room = buttonsRoom) {
                 BoldButton(onClick = onClose) { Text("Cancel") }
             }
         },
@@ -139,7 +141,7 @@ fun ChooseScreen(
             // Then, apart: the people already saved, to give them this number too.
             item(key = "existing") {
                 Text(
-                    "Or add it to someone already saved",
+                    "Someone already saved",
                     style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.widthIn(max = LineWidth).fillMaxWidth().padding(start = 8.dp, top = 18.dp, bottom = 2.dp)

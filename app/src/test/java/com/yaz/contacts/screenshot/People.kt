@@ -49,8 +49,11 @@ internal object People {
         person(10, "Lukas Schneider", "Schneider, Lukas", emails = listOf("lukas@example.de"))
     )
 
-    /** Everyone, three of them favourites, three changed lately. */
-    val everyone = listOf(longName, arabic, noName, company, rawNumber) + others
+    /** A single word of 40 letters, no space: it shrinks to 14 sp at most, then breaks, never cut. */
+    val longWord = person(13, "Wolfeschlegelsteinhausenbergerdorffvoral", starred = true, phones = listOf("+4915112345678"), daysAgo = 3)
+
+    /** Everyone, four of them favourites, four changed lately. */
+    val everyone = listOf(longName, arabic, noName, company, rawNumber, longWord) + others
 
     /** People, none a favourite, none changed lately: For you and Favorites empty. */
     val quiet = everyone.map { it.copy(starred = false, updated = FIXED_NOW - 200 * DAY) }
@@ -81,14 +84,21 @@ internal object People {
         phones = listOf(Labelled(rowId = 21, kind = Phone.TYPE_MOBILE, value = "+213551234567", primary = true))
     )
 
-    /** Two labels, the first with four people in it (the long name among them), the second empty. */
+    /** A page whose name is one word of 40 letters. */
+    val longWordDetails = Details(
+        id = 13, lookup = "lookup13", accounts = listOf(phone), display = longWord.name,
+        name = Name(given = longWord.name),
+        phones = listOf(Labelled(rowId = 131, kind = Phone.TYPE_MOBILE, value = "+4915112345678", primary = true))
+    )
+
+    /** Two labels, the first with five people in it (the long name, the Arabic one and the long word among them), the second empty. */
     val labels = listOf(
-        Group(id = 1, title = "Atelier Lumière, équipe du samedi", account = "", count = 4),
+        Group(id = 1, title = "Atelier Lumière, équipe du samedi", account = "", count = 5),
         Group(id = 2, title = "Family", account = "", count = 0)
     )
 
-    /** Everyone, four of them in the first label. */
-    val labelled = everyone.map { if (it.id in setOf(1L, 2L, 4L, 8L)) it.copy(groups = setOf(1L)) else it }
+    /** Everyone, five of them in the first label. */
+    val labelled = everyone.map { if (it.id in setOf(1L, 2L, 4L, 8L, 13L)) it.copy(groups = setOf(1L)) else it }
 
     /** Two pairs saved twice: the long name and the company once more, same numbers. */
     val twice = everyone + listOf(
@@ -96,9 +106,11 @@ internal object People {
         person(12, "Joëlle Martin", "Martin, Joëlle", phones = listOf("+33698765432"))
     )
 
-    /** The trash: the long name, an empty name and Bob, deleted lately. */
+    /** The trash: the long name, the long word, the Arabic name, an empty name and Bob, deleted lately. */
     val trash = listOf(
         Trash.Entry(id = "t1", deletedAt = FIXED_NOW - 1 * DAY, name = longName.name, details = longDetails, account = phone),
+        Trash.Entry(id = "t4", deletedAt = FIXED_NOW - 2 * DAY, name = longWord.name, details = longWordDetails, account = phone),
+        Trash.Entry(id = "t5", deletedAt = FIXED_NOW - 2 * DAY, name = arabic.name, details = arabicDetails, account = phone),
         Trash.Entry(id = "t2", deletedAt = FIXED_NOW - 3 * DAY, name = "", details = Details(id = 3, phones = listOf(Labelled(kind = Phone.TYPE_MOBILE, value = "0611111111"))), account = phone),
         Trash.Entry(id = "t3", deletedAt = FIXED_NOW - 12 * DAY, name = "Bob", details = Details(id = 5, display = "Bob"), account = phone)
     )

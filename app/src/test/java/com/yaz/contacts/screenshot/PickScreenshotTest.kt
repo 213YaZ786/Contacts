@@ -64,4 +64,26 @@ class PickScreenshotTest : ScreenshotBase() {
 
     @Test
     fun importEdge() = captureEdge("import", body = import)
+
+    // A file that could not be read (no text came out of it): said on the page, with Try again. A failure state drawn
+    // as Frontr's ListingScreenshotTest draws its error:
+    // https://github.com/213YaZ786/Frontr/blob/main/app/src/test/java/com/frontr/app/screenshot/ListingScreenshotTest.kt
+    @Test
+    fun importUnreadable() = capture("import_unreadable") {
+        ImportScreen(source = null, text = null, onClose = {}, onDone = {})
+    }
+
+    // The same at 200 % and 360 dp:
+    // https://github.com/213YaZ786/Frontr/blob/main/app/src/test/java/com/frontr/app/screenshot/ListingScreenshotTest.kt
+    @Test
+    fun importUnreadableEdge() = captureEdge("import_unreadable") {
+        ImportScreen(source = null, text = null, onClose = {}, onDone = {})
+    }
+
+    // A file read whole that holds no card: said on the page, no retry.
+    // https://github.com/213YaZ786/Frontr/blob/main/app/src/test/java/com/frontr/app/screenshot/ListingScreenshotTest.kt
+    @Test
+    fun importNoContact() = capture("import_no_contact") {
+        ImportScreen(source = null, text = "Not a contact card", onClose = {}, onDone = {})
+    }
 }

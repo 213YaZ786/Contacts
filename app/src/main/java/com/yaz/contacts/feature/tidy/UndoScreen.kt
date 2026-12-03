@@ -74,7 +74,7 @@ fun UndoScreen(
         if (times.isEmpty()) {
             EmptyZone(
                 title = "Nothing to go back to yet",
-                message = "Each day you open Contacts, it keeps how your contacts are, up to 30 days.",
+                message = "",
                 icon = AppIcons.History,
                 modifier = Modifier.fillMaxSize().padding(padding)
             )
@@ -87,14 +87,7 @@ fun UndoScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier.fillMaxSize()
         ) {
-            item {
-                Text(
-                    "Go back to how your contacts were on one of these days.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(8.dp)
-                )
-            }
+            // Each day kept, as a line; its date wraps (PersonLine's name), never cut at 200 %.
             items(times, key = { it }) { at ->
                 PersonLine(
                     name = DateFormat.getDateTimeInstance(DateFormat.FULL, DateFormat.SHORT).format(Date(at)),
@@ -123,15 +116,15 @@ fun UndoScreen(
             title = { Text(DateFormat.getDateInstance(DateFormat.LONG).format(Date(kept.at))) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (plan.isEmpty) Text("Your contacts are the same as then.")
+                    if (plan.isEmpty) Text("No change since then")
                     else {
                         if (plan.back.isNotEmpty()) Text("${plan.back.size} come back: " + plan.back.take(4).joinToString(", ") { it.display.ifBlank { it.name.display() } } + if (plan.back.size > 4) "…" else "")
                         if (plan.changed.isNotEmpty()) Text("${plan.changed.size} are changed back: " + plan.changed.take(4).joinToString(", ") { it.second.display } + if (plan.changed.size > 4) "…" else "")
                         if (plan.added.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                             GlassCheck(checked = removeAdded, onCheckedChange = { removeAdded = it })
-                            Text("Also put the ${plan.added.size} added since in the trash")
+                            Text("Trash the ${plan.added.size} added since")
                         }
-                        Text("How they are now is kept, so this can be undone too.", style = MaterialTheme.typography.bodySmall)
+                        Text("Can be undone", style = MaterialTheme.typography.bodySmall)
                     }
                     if (working) LoadingMark(size = 40.dp)
                 }

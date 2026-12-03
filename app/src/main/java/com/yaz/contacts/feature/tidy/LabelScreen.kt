@@ -115,7 +115,8 @@ fun LabelScreen(
                     ActionTile(AppIcons.Delete, "Delete label", AlertRed) { deleting = true }
                 }
             }
-            if (members.isEmpty()) item { EmptyZone(title = "No one here yet", message = "Add people to this label.", icon = AppIcons.Label) }
+            // One thing said; its action is the Add people tile just above.
+            if (members.isEmpty()) item { EmptyZone(title = "No one here yet", message = "", icon = AppIcons.Label) }
             items(members, key = { it.id }) { c ->
                 PersonLine(
                     name = Contacts.shown(c, settings.lastNameFirst),
@@ -186,7 +187,7 @@ fun LabelScreen(
         ZoneAlertDialog(
             onDismissRequest = { deleting = false },
             title = { Text("Delete ${label?.title ?: "this label"}?") },
-            text = { Text("The people in it stay in your contacts.") },
+            text = { Text("Its people stay in your contacts") },
             confirmButton = {
                 BoldButton(filled = true, onClick = {
                     deleting = false

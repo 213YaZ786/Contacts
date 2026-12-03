@@ -75,7 +75,7 @@ fun ForYouPage(
             PersonLine(
                 name = if (card === NO_CARD) "My card" else card.name.ifBlank { "My card" },
                 photo = card.photo,
-                subtitle = if (card === NO_CARD) "Make yours, to share it as a QR code" else "My card",
+                subtitle = if (card === NO_CARD) "Make yours" else "My card",
                 starred = false,
                 onOpen = onMe
             )
@@ -121,6 +121,12 @@ fun FavoriteCards(favorites: List<Contact>, padding: PaddingValues, onOpen: (Lon
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         items(favorites.chunked(2), key = { row -> "fav/" + row.joinToString("-") { it.id.toString() } }) { row ->
+          // The names of a row whole, wrapping, at one size: a single long word shrinks last, never under 14 sp (the
+          // kit's rememberGroupLabelSize over the two names). Measured out here, since the row below asks its cards
+          // for their intrinsic height, which a BoxWithConstraints inside them cannot answer.
+          androidx.compose.foundation.layout.BoxWithConstraints(Modifier.widthIn(max = 640.dp).fillMaxWidth()) {
+            val nameStyle = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold)
+            val nameSize = com.yaz.contacts.ui.component.rememberGroupLabelSize(row.map { it.name }, nameStyle, (maxWidth - 12.dp) / 2 - 20.dp)
             // The two of a row as tall as each other, the actions on one line.
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Max)) {
                 row.forEach { c ->
@@ -137,14 +143,8 @@ fun FavoriteCards(favorites: List<Contact>, padding: PaddingValues, onOpen: (Lon
                         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxSize().padding(top = 18.dp, bottom = 14.dp, start = 10.dp, end = 10.dp)) {
                             ContactAvatar(c.name, c.photoFull ?: c.photo, 104.dp, look = c.look?.forAvatar())
                             Spacer(Modifier.height(10.dp))
-                            Text(
-                                c.name,
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                textAlign = TextAlign.Center,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                            // The name whole: the card grows with it, its row's twin with it (IntrinsicSize.Max).
+                            Text(c.name, style = nameStyle.copy(fontSize = nameSize, lineHeight = nameStyle.lineHeight * (nameSize.value / nameStyle.fontSize.value)), textAlign = TextAlign.Center)
                             Spacer(Modifier.weight(1f).height(10.dp))
                             val number = c.phones.firstOrNull()
                             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -157,6 +157,7 @@ fun FavoriteCards(favorites: List<Contact>, padding: PaddingValues, onOpen: (Lon
                 }
                 if (row.size == 1) Spacer(Modifier.weight(1f))
             }
+          }
         }
     }
 }

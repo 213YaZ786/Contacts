@@ -401,7 +401,7 @@ private fun Main(onOpen: (Long) -> Unit, onMakeMe: () -> Unit, onEdit: (Long) ->
                     androidx.compose.animation.Crossfade(picked, label = "pane") { id ->
                         if (id == null) com.yaz.contacts.ui.component.EmptyZone(
                             title = "Choose someone",
-                            message = "Their page opens here.",
+                            message = "",
                             icon = AppIcons.Person,
                             modifier = Modifier.fillMaxSize()
                         ) else ContactScreen(id = id, onBack = { picked = null }, onEdit = onEdit, onDeleted = { picked = null }, onMoved = { picked = it }, onScan = onScan, onPoster = onPoster, onTap = onTap, onPrivate = { picked = null; onPrivate(it) }, onGive = onGive)

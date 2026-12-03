@@ -74,7 +74,7 @@ fun TrashScreen(
         top = { FloatingTop(title = "Trash") }
     ) { padding ->
         if (entries.isEmpty()) {
-            EmptyZone(title = "The trash is empty", message = "Deleted contacts wait here ${settings.trashDays} days.", icon = AppIcons.DeleteOutline, modifier = Modifier.fillMaxSize().padding(padding))
+            EmptyZone(title = "The trash is empty", message = "", icon = AppIcons.DeleteOutline, modifier = Modifier.fillMaxSize().padding(padding))
             return@FloatingFrame
         }
         LazyColumn(
@@ -126,7 +126,7 @@ fun TrashScreen(
         ZoneAlertDialog(
             onDismissRequest = { emptying = false },
             title = { Text("Empty the trash?") },
-            text = { Text("${entries.size} contacts will be gone for good.") },
+            text = { Text(if (entries.size == 1) "1 contact gone for good" else "${entries.size} contacts gone for good") },
             confirmButton = {
                 BoldButton(filled = true, onClick = {
                     emptying = false

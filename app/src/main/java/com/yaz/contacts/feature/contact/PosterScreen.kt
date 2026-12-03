@@ -120,12 +120,14 @@ fun PosterScreen(
     // The title bare and pinned, no Close or tick in a bar: Cancel and Save are two buttons at the bottom, in the
     // thumb's reach, Save filled (Frontr's point 55, Suite U10); the system back leaves as before.
     // https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/search/SearchScreen.kt#SearchScreen
+    // The buttons' measured height (PageButtons' room): the poster and its choices end above them, at any font size.
+    val buttonsRoom = remember { mutableStateOf(PageButtonsRoom) }
     FloatingFrame(
         bottom = 24.dp,
         scroll = pageScroll,
         softEdge = true,
         overlay = {
-            PageButtons(Modifier.align(Alignment.BottomCenter)) {
+            PageButtons(Modifier.align(Alignment.BottomCenter), room = buttonsRoom) {
                 BoldButton(filled = true, onClick = {
                         val d = details ?: return@BoldButton
                         if (saving) return@BoldButton
@@ -169,10 +171,9 @@ fun PosterScreen(
                 if (short > 0f && long > 0f) short / long else 9f / 19.5f
             }
             // Cancel and Save float at the bottom: the poster leaves them their room too.
-            val height = (room - padding.calculateTopPadding() - CONTROLS - PageButtonsRoom).coerceAtLeast(240.dp)
+            val height = (room - padding.calculateTopPadding() - CONTROLS - buttonsRoom.value).coerceAtLeast(240.dp)
             val width = minOf(height * ratio, 360.dp)
             Poster(d.display, photo, look, Modifier.width(width).aspectRatio(ratio)) { look = it }
-            if (photo != null) Text("Pinch to zoom, drag to frame", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             // The name's styles, each shown in its own letters.
             EvenRows(minSlot = 56.dp, gap = 8.dp, modifier = Modifier.widthIn(max = 520.dp)) {
                 POSTER_STYLES.forEach { style ->
@@ -204,7 +205,7 @@ fun PosterScreen(
                     }
                 }
             }
-            Spacer(Modifier.height(16.dp + PageButtonsRoom))
+            Spacer(Modifier.height(16.dp + buttonsRoom.value))
             Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
         }
         }

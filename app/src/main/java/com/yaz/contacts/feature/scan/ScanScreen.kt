@@ -86,8 +86,8 @@ fun ScanScreen(onBack: () -> Unit, onCard: (String) -> Unit) {
     ) { padding ->
         if (!allowed) {
             EmptyZone(
-                title = "The camera reads their QR code",
-                message = "Allow the camera to add someone from their phone's QR code. Nothing is kept.",
+                title = "Camera not allowed",
+                message = "",
                 icon = AppIcons.QrCode,
                 actionLabel = "Allow the camera",
                 onAction = { ask.launch(Manifest.permission.CAMERA) },
@@ -114,7 +114,7 @@ fun ScanScreen(onBack: () -> Unit, onCard: (String) -> Unit) {
             // The hint does nothing, so it is plain text on the picture, no pane; a soft shadow
             // to read on any picture (https://developer.android.com/develop/ui/compose/text/style-text#add-shadow).
             Text(
-                if (wrong) "This QR code is not a contact." else "Point at the contact's QR code on their phone.",
+                if (wrong) "Not a contact's QR code" else "Point at their QR code",
                 style = MaterialTheme.typography.bodyLarge.copy(shadow = Shadow(Color.Black.copy(alpha = 0.7f), Offset(0f, 2f), 8f)),
                 color = Color.White,
                 textAlign = TextAlign.Center,

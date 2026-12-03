@@ -16,6 +16,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
@@ -30,6 +31,10 @@ import androidx.compose.ui.unit.dp
  * https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/AlertDialog.kt#AlertDialogFlowRow
  * The row keeps clear of the navigation bar and of the keyboard (WindowInsets, navigationBars and ime, bottom side), so
  * Save stays in reach while a field is typed.
+ * [room], when given, receives the row's measured height (the buttons and their 16 dp above and below, the insets
+ * left out): the page above ends its content over it, so at rest its last row is never under a button, even when the
+ * 200 % font makes them taller or a narrow window stacks them (Modifier.onSizeChanged, as Compose's layout docs measure
+ * a child: https://developer.android.com/develop/ui/compose/layouts/custom).
  * not ported: AlertDialog, BasicAlertDialog, AlertDialogContent and the rest of AlertDialog.kt (the dialog itself; the
  * app's dialogs are the kit's ZoneAlertDialog), the cross axis spacing reduced by the minimum interactive size (the
  * kit's buttons are 48 dp tall already).
@@ -40,9 +45,11 @@ fun PageButtons(
     modifier: Modifier = Modifier,
     mainAxisSpacing: Dp = ButtonsMainAxisSpacing,
     crossAxisSpacing: Dp = ButtonsCrossAxisSpacing,
+    room: androidx.compose.runtime.MutableState<Dp>? = null,
     content: @Composable () -> Unit,
 ) {
     val originalLayoutDirection = LocalLayoutDirection.current
+    val density = androidx.compose.ui.platform.LocalDensity.current
     // The confirm button comes BEFORE the dismiss button when stacked vertically,
     // but AFTER the dismiss button when stacked horizontally.
     CompositionLocalProvider(LocalLayoutDirection provides originalLayoutDirection.flip()) {
@@ -53,6 +60,10 @@ fun PageButtons(
             modifier = modifier
                 .fillMaxWidth()
                 .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime).only(WindowInsetsSides.Bottom))
+                .then(
+                    if (room == null) Modifier
+                    else Modifier.onSizeChanged { size -> room.value = with(density) { size.height.toDp() } }
+                )
                 .padding(horizontal = 16.dp, vertical = 16.dp)
         ) {
             CompositionLocalProvider(
@@ -74,5 +85,5 @@ private val ButtonsMainAxisSpacing
 private val ButtonsCrossAxisSpacing
     get() = 8.dp
 
-/** The room [PageButtons] take over the page's end: a 48 dp button and its 16 dp above and below. */
+/** The room [PageButtons] take before their first measure: a 48 dp button and its 16 dp above and below. */
 val PageButtonsRoom = 80.dp

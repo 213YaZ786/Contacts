@@ -90,7 +90,7 @@ fun PrivateScreen(
     // https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/search/SearchScreen.kt#SearchScreen
     FloatingFrame(bottom = 24.dp, scroll = pageScroll, softEdge = true, top = { FloatingTop(title = "Private") }) { padding ->
         if (person == null) {
-            EmptyZone(title = "Not here", message = "This private contact was made visible or deleted.", icon = AppIcons.Lock, modifier = Modifier.fillMaxSize().padding(padding))
+            EmptyZone(title = "This contact is gone", message = "", icon = AppIcons.Lock, modifier = Modifier.fillMaxSize().padding(padding))
             return@FloatingFrame
         }
         val d = person.details
@@ -116,7 +116,7 @@ fun PrivateScreen(
                         Icon(AppIcons.Lock, "Private", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(size * 28 / 132))
                     }
                 },
-                extra = { Text("Only in Contacts: other apps do not see them", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Start) }
+                extra = { Text("Only in Contacts", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Start) }
             )
             Spacer(Modifier.height(16.dp))
             // The page's own tiles, appended to the shared flow (PersonActions' `extra`, as on the contact page).
@@ -160,7 +160,7 @@ fun PrivateScreen(
     if (deleting && person != null) ZoneAlertDialog(
         onDismissRequest = { deleting = false },
         title = { Text("Delete ${person.details.display}?") },
-        text = { Text("A private contact is only here: it will be gone for good.") },
+        text = { Text("Gone for good") },
         confirmButton = {
             BoldButton(filled = true, onClick = {
                 deleting = false

@@ -78,28 +78,44 @@ fun ImportScreen(source: Uri?, text: String? = null, inPerson: Boolean = false, 
     var choosingAccount by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
     var done by remember { mutableIntStateOf(0) }
+    // Why no card shows, said on the page; Try again reads the file once more.
+    var error by remember { mutableStateOf<ImportError?>(null) }
+    var attempt by remember { mutableIntStateOf(0) }
 
-    LaunchedEffect(source, text) {
+    LaunchedEffect(source, text, attempt) {
+        cards = null
+        error = null
         accounts = store.accounts()
         val saved = settingsStore.current.defaultAccount
         account = accounts.firstOrNull { it.key == saved } ?: accounts.firstOrNull { it.type != null } ?: accounts.firstOrNull()
-        val read = withContext(Dispatchers.IO) { VCard.parse(text ?: source?.let { readText(context, it) }.orEmpty()) }
+        // Null when the file could not be opened or read (gone, too large, refused): said as such, not as an empty file.
+        val raw = withContext(Dispatchers.IO) { text ?: source?.let { readText(context, it) } }
+        val read = if (raw == null) emptyList() else withContext(Dispatchers.IO) { VCard.parse(raw) }
+        error = when {
+            raw == null -> ImportError.UNREADABLE
+            read.isEmpty() -> ImportError.NO_CONTACT
+            else -> null
+        }
         cards = read
         chosen = read.indices.toSet()
     }
 
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    // The buttons' measured height (PageButtons' room): the list ends above them, at any font size.
+    val buttonsRoom = remember { mutableStateOf(PageButtonsRoom) }
     // The title bare and pinned, no Close in a bar: Save (filled) and Cancel are two buttons at the bottom, in the
     // thumb's reach, as the editor has them (Frontr's point 55, Suite U10); the system back leaves too.
     // https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/search/SearchScreen.kt#SearchScreen
     // The buttons' row: https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/AlertDialog.kt#AlertDialogFlowRow
+    // not ported: SearchScreen (Frontr's search page; only its bare pinned title is taken here), AlertDialogFlowRow
+    // (ported once, in feature/common/PageButtons.kt, which this page calls).
     FloatingFrame(
-        bottom = PageButtonsRoom + 24.dp + navBottom,
+        bottom = buttonsRoom.value + 24.dp + navBottom,
         scroll = listState,
         softEdge = true,
         overlay = {
-            PageButtons(Modifier.align(Alignment.BottomCenter)) {
+            PageButtons(Modifier.align(Alignment.BottomCenter), room = buttonsRoom) {
                 val list = cards.orEmpty()
                 if (saving) {
                     LoadingMark(size = 48.dp)
@@ -130,7 +146,7 @@ fun ImportScreen(source: Uri?, text: String? = null, inPerson: Boolean = false, 
             }
         },
         top = {
-            FloatingTop(title = cards?.let { if (it.size == 1) "Contact card" else "${it.size} contacts" } ?: "Contact card")
+            FloatingTop(title = cards?.let { if (it.size > 1) "${it.size} contacts" else "Contact card" } ?: "Contact card")
             if (accounts.size > 1 && !cards.isNullOrEmpty()) {
                 Row(horizontalArrangement = Arrangement.Center, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                     FloatingPane(shape = CircleShape, onClick = { choosingAccount = true }) {
@@ -141,12 +157,20 @@ fun ImportScreen(source: Uri?, text: String? = null, inPerson: Boolean = false, 
         }
     ) { padding ->
         val list = cards
+        val failed = error
         when {
             list == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { LoadingMark(size = 72.dp) }
-            list.isEmpty() -> EmptyZone(title = "No contact here", message = "The file holds no contact card that can be read.", icon = AppIcons.Contacts, modifier = Modifier.fillMaxSize().padding(padding))
+            failed != null -> ErrorPanel(
+                failed,
+                onRetry = {
+                    haptics.tick()
+                    attempt++
+                },
+                modifier = Modifier.fillMaxSize().padding(top = padding.calculateTopPadding(), bottom = buttonsRoom.value + navBottom)
+            )
             else -> LazyColumn(
                 state = listState,
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding() + 4.dp, bottom = 24.dp + PageButtonsRoom + navBottom),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding() + 4.dp, bottom = 24.dp + buttonsRoom.value + navBottom),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier.fillMaxSize()
@@ -178,6 +202,48 @@ fun ImportScreen(source: Uri?, text: String? = null, inPerson: Boolean = false, 
             onDismiss = { choosingAccount = false }
         )
     }
+}
+
+/** Why a file shows no card: it could not be read at all, or it holds none. */
+internal enum class ImportError { UNREADABLE, NO_CONTACT }
+
+/** Whether trying again can help: Frontr's ErrorAction, without the log Contacts does not keep. */
+private enum class ErrorAction { RETRY, NONE }
+
+/** What the person reads of a failure: Frontr's Presentation, its headline alone (one short line, no explanation). */
+private class Presentation(val headline: String, val action: ErrorAction)
+
+/** Each failure in the user's words; a file that holds no card stays so on a second read, so it offers no retry. */
+private fun ImportError.present(): Presentation = when (this) {
+    ImportError.UNREADABLE -> Presentation("This file could not be read", ErrorAction.RETRY)
+    ImportError.NO_CONTACT -> Presentation("This file holds no contact", ErrorAction.NONE)
+}
+
+/**
+ * A failure said on the page: its name, and Try again where trying again can help. Drawn in the kit's EmptyZone,
+ * centred in the room between the title and the buttons, so the page reads as one state, not a list with a note.
+ * Ported from https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/ui/component/ErrorPanel.kt#ErrorPanel
+ * not ported: the explanation line (one short line on a page, ui-rules 1), the ZoneSurface around it (a zone only
+ * around what is tapped), ErrorAction.OPEN_LOG (Contacts keeps no activity log), AppError's taxonomy (two cases here).
+ */
+@Composable
+private fun ErrorPanel(
+    error: ImportError,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val presentation = error.present()
+    EmptyZone(
+        title = presentation.headline,
+        message = "",
+        icon = AppIcons.Contacts,
+        modifier = modifier,
+        actionLabel = when (presentation.action) {
+            ErrorAction.RETRY -> "Try again"
+            ErrorAction.NONE -> null
+        },
+        onAction = onRetry
+    )
 }
 
 /** The text of a card file, at most 20 MB, as UTF-8 (2.1 cards say their own charset per line). */

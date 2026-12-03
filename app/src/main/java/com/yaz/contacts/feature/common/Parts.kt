@@ -110,19 +110,46 @@ fun PersonLine(
                 }
             }
             Column(Modifier.weight(1f).padding(start = 14.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                // The name wraps and the line grows with it; the star keeps its room at the end of the first line.
+                Row(verticalAlignment = Alignment.Top) {
+                    WrappedName(name, MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f, fill = false))
                     if (starred) {
                         Spacer(Modifier.width(6.dp))
-                        Icon(AppIcons.Star, contentDescription = "Favorite", tint = StarGold, modifier = Modifier.size(16.dp))
+                        Icon(AppIcons.Star, contentDescription = "Favorite", tint = StarGold, modifier = Modifier.padding(top = 2.dp).size(16.dp))
                     }
                 }
+                // A company or an address is never cut either: it wraps under the name.
                 subtitle?.let {
-                    Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    WrappedName(it, MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             trailing?.invoke()
         }
+    }
+}
+
+/**
+ * A name that wraps between words and is never cut: its one word too long for the line shrinks, last, to the size
+ * at which it fits, never under ReadableMinSize (the kit's rememberGroupLabelSize asked of one label), and only then
+ * breaks. Frontr's folder rows draw the folder's name as a Text with no maxLines, so a long name takes the lines it
+ * needs and the row grows with it (FolderBody's name); the shrinking of a single long word is the kit's ladder.
+ * Ported from https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/accounts/FoldersScreen.kt#FoldersScreen
+ * not ported: FoldersScreen, FoldersContent, FolderZone and the rest of FolderBody (the chevron, the count of
+ * subreddits, the folder's accounts), NameDialog (Reddit folders, which Contacts has none of).
+ */
+@Composable
+fun WrappedName(
+    text: String,
+    style: androidx.compose.ui.text.TextStyle,
+    modifier: Modifier = Modifier,
+    color: androidx.compose.ui.graphics.Color = androidx.compose.ui.graphics.Color.Unspecified,
+    textAlign: TextAlign? = null
+) {
+    androidx.compose.foundation.layout.BoxWithConstraints(modifier) {
+        val size = com.yaz.contacts.ui.component.rememberGroupLabelSize(listOf(text), style, maxWidth)
+        // The line height follows the size, or a shrunk name keeps the gaps of the larger one between its lines.
+        val lineHeight = if (style.lineHeight.isSp && style.fontSize.isSp && size.isSp) style.lineHeight * (size.value / style.fontSize.value) else style.lineHeight
+        Text(text, style = style.copy(fontSize = size, lineHeight = lineHeight), color = color, textAlign = textAlign)
     }
 }
 
@@ -147,11 +174,10 @@ fun FaceTile(name: String, photo: String?, onOpen: () -> Unit, onLongPress: () -
     ) {
         ContactAvatar(name, photo, 60.dp, look = look?.forAvatar())
         Spacer(Modifier.size(6.dp))
-        Text(
+        // The first name whole: a long one shrinks, then breaks, never cut.
+        WrappedName(
             name.substringBefore(' ').ifBlank { name },
-            style = MaterialTheme.typography.labelLarge,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+            MaterialTheme.typography.labelLarge,
             textAlign = TextAlign.Center
         )
     }
@@ -211,7 +237,8 @@ fun BoxScope.UndoPill(state: UndoState, bottom: androidx.compose.ui.unit.Dp = 24
         val current = last ?: return@AnimatedVisibility
         FloatingPane(shape = CircleShape) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 20.dp, end = 6.dp, top = 4.dp, bottom = 4.dp)) {
-                Text(current.message, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 260.dp))
+                // The message names a person: it wraps rather than being cut.
+                Text(current.message, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f, fill = false).widthIn(max = 260.dp))
                 current.undo?.let { undo ->
                     Spacer(Modifier.width(8.dp))
                     TextButton(onClick = {
@@ -248,7 +275,7 @@ fun DeleteQuestion(what: String, days: Int, onDismiss: () -> Unit, onDelete: () 
         onDismissRequest = onDismiss,
         icon = { Icon(AppIcons.Delete, contentDescription = null, tint = AlertRed) },
         title = { Text("Delete $what?") },
-        text = { Text("Kept in the trash for $days days, then gone. A synced account deletes it there too.") },
+        text = { Text("Kept $days days in the trash") },
         confirmButton = {
             BoldButton(filled = true, onClick = {
                 haptics.reject()

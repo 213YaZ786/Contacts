@@ -1,6 +1,8 @@
 package com.yaz.contacts.screenshot
 
 import android.Manifest
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.yaz.contacts.feature.tidy.LabelScreen
 import com.yaz.contacts.feature.tidy.TidyScreen
@@ -71,4 +73,22 @@ class TidyScreenshotTest : ScreenshotBase() {
 
     @Test
     fun undoEdge() = captureEdge("undo", body = undo)
+
+    // A backup that could not be saved: said on its own row with Try again, as Frontr's ListingScreenshotTest draws a
+    // failure: https://github.com/213YaZ786/Frontr/blob/main/app/src/test/java/com/frontr/app/screenshot/ListingScreenshotTest.kt
+    private val backupFailed: @androidx.compose.runtime.Composable () -> Unit = {
+        androidx.compose.foundation.layout.Column(
+            androidx.compose.ui.Modifier.padding(horizontal = 16.dp, vertical = 48.dp)
+        ) {
+            com.yaz.contacts.feature.tidy.BackupZone(accounts = emptyList(), failedBefore = true)
+        }
+    }
+
+    // https://github.com/213YaZ786/Frontr/blob/main/app/src/test/java/com/frontr/app/screenshot/ListingScreenshotTest.kt
+    @Test
+    fun backupFailed() = capture("backup_failed", body = backupFailed)
+
+    // https://github.com/213YaZ786/Frontr/blob/main/app/src/test/java/com/frontr/app/screenshot/ListingScreenshotTest.kt
+    @Test
+    fun backupFailedEdge() = captureEdge("backup_failed", body = backupFailed)
 }

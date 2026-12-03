@@ -149,7 +149,7 @@ fun TapScreen(give: Boolean, own: Boolean = true, me: Details?, mePhoto: ImageBi
         val demo = BuildConfig.DEBUG && adapter == null
         when {
             adapter == null && !demo -> {
-                EmptyZone(title = "No NFC on this phone", message = "Share your card as a QR code instead.", icon = AppIcons.QrCode, modifier = Modifier.fillMaxSize().padding(padding))
+                EmptyZone(title = "No NFC on this phone", message = "", icon = AppIcons.QrCode, modifier = Modifier.fillMaxSize().padding(padding))
                 return@FloatingFrame
             }
             leaving != null -> {
@@ -292,9 +292,9 @@ fun TapScreen(give: Boolean, own: Boolean = true, me: Details?, mePhoto: ImageBi
                 Text(
                     when {
                         touch is Touch.Got -> "${(touch as Touch.Got).name.ifBlank { "Their card" }} is here"
-                        touch is Touch.Sent -> if (own) "Sent. Their phone offers to save your card." else "Sent. Their phone offers to save ${me?.display ?: "the card"}."
-                        receiving -> "Hold the top of your phone against the top of theirs, with their card open to share."
-                        else -> "Hold the top of your phone against the top of theirs. They need no app to save " + (if (own) "your card." else "${me?.display ?: "this card"}.")
+                        // An instruction of a few words, no sentence (ui-rules 1).
+                        touch is Touch.Sent -> if (own) "Your card is sent" else "${me?.display?.ifBlank { null } ?: "The card"} is sent"
+                        else -> "Hold phones top to top"
                     },
                     style = MaterialTheme.typography.titleMedium,
                     textAlign = TextAlign.Center,

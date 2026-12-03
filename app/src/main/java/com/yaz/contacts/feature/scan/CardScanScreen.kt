@@ -118,8 +118,7 @@ fun CardScanScreen(onBack: () -> Unit, onDetails: (Details) -> Unit) {
             ) {
                 EmptyZone(
                     title = "Read business cards",
-                    message = "The phone reads the card itself. It needs its reading data for your languages, " +
-                        "${(OcrModels.sizeToFetch(context) + 500_000) / 1_000_000} MB fetched once from Tesseract's repository and checked.",
+                    message = "${(OcrModels.sizeToFetch(context) + 500_000) / 1_000_000} MB to download once",
                     icon = AppIcons.Download
                 )
                 if (fetching) {
@@ -156,7 +155,7 @@ fun CardScanScreen(onBack: () -> Unit, onDetails: (Details) -> Unit) {
                     // The hint does nothing, so it is plain text on the picture, no pane; a soft shadow
                     // to read on any picture (https://developer.android.com/develop/ui/compose/text/style-text#add-shadow).
                     Text(
-                        if (failed) "No name, number or email could be read. Try closer, in good light." else "Fit the card in the frame, flat and well lit.",
+                        if (failed) "Nothing could be read" else "Fit the card in the frame",
                         style = MaterialTheme.typography.bodyLarge.copy(shadow = Shadow(Color.Black.copy(alpha = 0.7f), Offset(0f, 2f), 8f)),
                         color = Color.White,
                         textAlign = TextAlign.Center,

@@ -181,12 +181,14 @@ fun EditorScreen(
     // keyboard, in the thumb's reach, Save filled (Frontr's point 55, Suite U10). Cancel asks before losing a change,
     // as Close did; the system back asks nothing more than before.
     // https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/search/SearchScreen.kt#SearchScreen
+    // The buttons' measured height (PageButtons' room): the last field ends above them, at any font size.
+    val buttonsRoom = remember { mutableStateOf(PageButtonsRoom) }
     FloatingFrame(
         bottom = 24.dp,
         scroll = pageScroll,
         softEdge = true,
         overlay = {
-            PageButtons(Modifier.align(Alignment.BottomCenter)) {
+            PageButtons(Modifier.align(Alignment.BottomCenter), room = buttonsRoom) {
                 BoldButton(filled = true, onClick = ::save) { Text("Save") }
                 BoldButton(onClick = ::close) { Text("Cancel") }
             }
@@ -289,7 +291,7 @@ fun EditorScreen(
                 }, modifier = Modifier.padding(top = 8.dp)) { Text("More fields") }
             }
             // The last field stays above Cancel and Save.
-            Spacer(Modifier.height(32.dp + PageButtonsRoom))
+            Spacer(Modifier.height(32.dp + buttonsRoom.value))
             Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
         }
     }

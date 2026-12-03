@@ -106,12 +106,14 @@ fun PickScreen(
     // The title bare and pinned, no Close in a bar: Cancel is a button at the bottom, in the thumb's reach, and the
     // system back goes back to the app that asked too (Frontr's point 55, Suite U10).
     // https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/search/SearchScreen.kt#SearchScreen
+    // The buttons' measured height (PageButtons' room): the list ends above Cancel, at any font size.
+    val buttonsRoom = remember { mutableStateOf(PageButtonsRoom) }
     FloatingFrame(
-        bottom = PageButtonsRoom + 24.dp + navBottom,
+        bottom = buttonsRoom.value + 24.dp + navBottom,
         scroll = listState,
         softEdge = true,
         overlay = {
-            PageButtons(Modifier.align(Alignment.BottomCenter)) {
+            PageButtons(Modifier.align(Alignment.BottomCenter), room = buttonsRoom) {
                 BoldButton(onClick = onClose) { Text("Cancel") }
             }
         },
@@ -127,7 +129,7 @@ fun PickScreen(
         when {
             !store.canRead() -> Unit
             list == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { LoadingMark(size = 72.dp) }
-            list.isEmpty() -> EmptyZone(title = "No one to pick", message = "No contact has what was asked for.", icon = AppIcons.Search, modifier = Modifier.fillMaxSize().padding(padding))
+            list.isEmpty() -> EmptyZone(title = "No one to pick", message = "", icon = AppIcons.Search, modifier = Modifier.fillMaxSize().padding(padding))
             else -> LazyColumn(
                 state = listState,
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding() + 4.dp, bottom = padding.calculateBottomPadding()),

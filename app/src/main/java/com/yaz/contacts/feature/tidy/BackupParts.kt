@@ -43,9 +43,10 @@ import org.koin.compose.koinInject
 /**
  * The encrypted backup in Tidy up: every contact in a file only a
  * passphrase opens, made here and read back on any phone with this app.
+ * [failedBefore] starts it on a failed backup (a screenshot test draws that state).
  */
 @Composable
-fun BackupZone(accounts: List<Account>) {
+fun BackupZone(accounts: List<Account>, failedBefore: Boolean = false) {
     val backups: Backups = koinInject()
     val store: ContactStore = koinInject()
     val haptics = rememberHaptics()
@@ -56,12 +57,15 @@ fun BackupZone(accounts: List<Account>) {
     var opening by remember { mutableStateOf<Uri?>(null) }
     var book by remember { mutableStateOf<Backups.Book?>(null) }
     var working by remember { mutableStateOf<String?>(null) }
+    // The last backup could not be written: said on its own row, with Try again, until the next one is made.
+    var failed by remember { mutableStateOf(failedBefore) }
 
     val create = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
         val pass = passphrase
         passphrase = null
         if (uri == null || pass == null) return@rememberLauncherForActivityResult
         working = "Sealing your contacts…"
+        failed = false
         scope.launch {
             val n = backups.make(uri, pass)
             pass.fill(' ')
@@ -69,13 +73,22 @@ fun BackupZone(accounts: List<Account>) {
             if (n >= 0) {
                 haptics.done()
                 undo.show(if (n == 1) "1 contact in the backup" else "$n contacts in the backup", null)
-            } else haptics.reject()
+            } else {
+                haptics.reject()
+                failed = true
+            }
         }
     }
     val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> opening = uri }
 
     InfoZone("Encrypted backup") {
-        InfoRow(AppIcons.Lock, "Make an encrypted backup", "Every contact in one file only your passphrase opens, for a new phone", onClick = { making = true })
+        InfoRow(
+            AppIcons.Lock,
+            "Make an encrypted backup",
+            if (failed) "The backup could not be saved" else "For a new phone",
+            onClick = { making = true },
+            trailing = if (failed) ({ QuietButton(onClick = { making = true }) { Text("Try again") } }) else null
+        )
         InfoRow(AppIcons.Restore, "Restore an encrypted backup", null, onClick = { open.launch(arrayOf("*/*")) })
     }
 
@@ -112,7 +125,7 @@ fun BackupZone(accounts: List<Account>) {
                     if (accounts.size > 1) accounts.forEach { a ->
                         QuietButton(onClick = { account = a }) { Text((if (a.key == account?.key) "● " else "○ ") + accountLabel(a)) }
                     }
-                    Text("They are added as new contacts; Tidy up finds any saved twice.", style = MaterialTheme.typography.bodySmall)
+                    Text("Added as new contacts", style = MaterialTheme.typography.bodySmall)
                 }
             },
             confirmButton = {
@@ -154,7 +167,7 @@ fun PassphraseDialog(twice: Boolean, title: String, onDismiss: () -> Unit, onDon
         title = { Text(title) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (twice) Text("At least 10 characters. Without it the backup cannot be opened, by anyone: keep it safe.", style = MaterialTheme.typography.bodySmall)
+                if (twice) Text("At least 10 characters, never recoverable", style = MaterialTheme.typography.bodySmall)
                 OutlinedTextField(
                     first, { first = it.take(200) }, label = { Text("Passphrase") }, singleLine = true,
                     visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
