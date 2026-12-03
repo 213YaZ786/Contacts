@@ -44,7 +44,7 @@ class PickScreenshotTest : ScreenshotBase() {
     }
 
     private val import: @Composable () -> Unit = {
-        ImportScreen(source = null, text = People.cards, onClose = {}, onDone = {})
+        ImportScreen(source = null, text = People.cards, onClose = {}, onDone = {}, reading = kotlin.coroutines.EmptyCoroutineContext)
     }
 
     @Test
@@ -70,20 +70,20 @@ class PickScreenshotTest : ScreenshotBase() {
     // https://github.com/213YaZ786/Frontr/blob/main/app/src/test/java/com/frontr/app/screenshot/ListingScreenshotTest.kt
     @Test
     fun importUnreadable() = capture("import_unreadable") {
-        ImportScreen(source = null, text = null, onClose = {}, onDone = {})
+        ImportScreen(source = null, text = null, onClose = {}, onDone = {}, reading = kotlin.coroutines.EmptyCoroutineContext)
     }
 
     // The same at 200 % and 360 dp:
     // https://github.com/213YaZ786/Frontr/blob/main/app/src/test/java/com/frontr/app/screenshot/ListingScreenshotTest.kt
     @Test
     fun importUnreadableEdge() = captureEdge("import_unreadable") {
-        ImportScreen(source = null, text = null, onClose = {}, onDone = {})
+        ImportScreen(source = null, text = null, onClose = {}, onDone = {}, reading = kotlin.coroutines.EmptyCoroutineContext)
     }
 
     // A file read whole that holds no card: said on the page, no retry.
     // https://github.com/213YaZ786/Frontr/blob/main/app/src/test/java/com/frontr/app/screenshot/ListingScreenshotTest.kt
     @Test
     fun importNoContact() = capture("import_no_contact") {
-        ImportScreen(source = null, text = "Not a contact card", onClose = {}, onDone = {})
+        ImportScreen(source = null, text = "Not a contact card", onClose = {}, onDone = {}, reading = kotlin.coroutines.EmptyCoroutineContext)
     }
 }

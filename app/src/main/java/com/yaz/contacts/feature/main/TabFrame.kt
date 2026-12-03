@@ -66,10 +66,10 @@ private fun TitleChoice(title: String, onClick: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.padding(start = 18.dp, end = 12.dp, top = 10.dp, bottom = 10.dp)
         ) {
-            // Up to two lines, broken between words, the chevron kept at its end (a longer language, the 200 % font);
-            // weight(fill = false) is how Row shares the width with a trailing icon.
+            // On the lines it needs, never cut, a word too wide shrinking last as the kit's title does (WholeText), the
+            // chevron kept at its end; weight(fill = false) is how Row shares the width with a trailing icon.
             // Every title in the accent (the user, 2026-10-31), as Modules' SettingsSectionTitle.
-            androidx.compose.material3.Text(title, style = androidx.compose.material3.MaterialTheme.typography.titleMedium, color = androidx.compose.material3.MaterialTheme.colorScheme.primary, maxLines = 2, modifier = Modifier.weight(1f, fill = false))
+            com.yaz.contacts.ui.component.WholeText(title, style = androidx.compose.material3.MaterialTheme.typography.titleMedium, color = androidx.compose.material3.MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f, fill = false))
             androidx.compose.material3.Icon(AppIcons.ExpandMore, null, modifier = Modifier.padding(start = 4.dp).size(20.dp))
         }
     }

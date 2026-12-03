@@ -145,12 +145,15 @@ fun WrappedName(
     color: androidx.compose.ui.graphics.Color = androidx.compose.ui.graphics.Color.Unspecified,
     textAlign: TextAlign? = null
 ) {
-    androidx.compose.foundation.layout.BoxWithConstraints(modifier) {
-        val size = com.yaz.contacts.ui.component.rememberGroupLabelSize(listOf(text), style, maxWidth)
-        // The line height follows the size, or a shrunk name keeps the gaps of the larger one between its lines.
-        val lineHeight = if (style.lineHeight.isSp && style.fontSize.isSp && size.isSp) style.lineHeight * (size.value / style.fontSize.value) else style.lineHeight
-        Text(text, style = style.copy(fontSize = size, lineHeight = lineHeight), color = color, textAlign = textAlign)
-    }
+    // Drawn by the kit's WholeText: the same ladder, the line height following the size (em), and the layout allowed
+    // to break after a hyphen, so "Delacroix-Beaumont" breaks after "Delacroix-" rather than inside a word.
+    com.yaz.contacts.ui.component.WholeText(
+        text,
+        style = style,
+        modifier = modifier,
+        color = color,
+        textAlign = textAlign ?: TextAlign.Unspecified
+    )
 }
 
 /** A favourite as a face with the first name under it, a tile of a grid that wraps. */

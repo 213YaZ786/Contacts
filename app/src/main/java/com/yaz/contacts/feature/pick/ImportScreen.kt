@@ -62,9 +62,15 @@ import org.koin.compose.koinInject
 /**
  * Contact cards from a file, a message or a QR code: read on the phone,
  * shown first, saved only when the user says so, in the account chosen.
+ * [reading] is where the file is read and parsed, Dispatchers.IO by default; a screenshot test gives its own, so the
+ * page is drawn on what it read (Android's coroutines best practices, "Inject Dispatchers":
+ * https://developer.android.com/kotlin/coroutines/coroutines-best-practices).
  */
 @Composable
-fun ImportScreen(source: Uri?, text: String? = null, inPerson: Boolean = false, onClose: () -> Unit, onDone: (Int) -> Unit) {
+fun ImportScreen(
+    source: Uri?, text: String? = null, inPerson: Boolean = false, onClose: () -> Unit, onDone: (Int) -> Unit,
+    reading: kotlin.coroutines.CoroutineContext = Dispatchers.IO
+) {
     val context = LocalContext.current
     val store: ContactStore = koinInject()
     val writer: ContactWriter = koinInject()
@@ -89,8 +95,8 @@ fun ImportScreen(source: Uri?, text: String? = null, inPerson: Boolean = false, 
         val saved = settingsStore.current.defaultAccount
         account = accounts.firstOrNull { it.key == saved } ?: accounts.firstOrNull { it.type != null } ?: accounts.firstOrNull()
         // Null when the file could not be opened or read (gone, too large, refused): said as such, not as an empty file.
-        val raw = withContext(Dispatchers.IO) { text ?: source?.let { readText(context, it) } }
-        val read = if (raw == null) emptyList() else withContext(Dispatchers.IO) { VCard.parse(raw) }
+        val raw = withContext(reading) { text ?: source?.let { readText(context, it) } }
+        val read = if (raw == null) emptyList() else withContext(reading) { VCard.parse(raw) }
         error = when {
             raw == null -> ImportError.UNREADABLE
             read.isEmpty() -> ImportError.NO_CONTACT
