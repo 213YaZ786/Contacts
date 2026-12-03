@@ -32,7 +32,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.yaz.contacts.core.contacts.Contact
 import com.yaz.contacts.core.contacts.Contacts
+import com.yaz.contacts.core.contacts.Group
 import com.yaz.contacts.core.dial.Numbers
 import com.yaz.contacts.core.handoff.Reach
 import com.yaz.contacts.data.contacts.ContactStore
@@ -40,7 +42,6 @@ import com.yaz.contacts.data.contacts.ContactWriter
 import com.yaz.contacts.data.settings.SettingsStore
 import com.yaz.contacts.feature.common.PersonLine
 import com.yaz.contacts.ui.component.EmptyZone
-import com.yaz.contacts.ui.component.FloatingAction
 import com.yaz.contacts.ui.component.FloatingFrame
 import com.yaz.contacts.ui.component.FloatingTop
 import com.yaz.contacts.feature.common.ActionTile
@@ -60,13 +61,19 @@ import org.koin.compose.koinInject
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun LabelScreen(id: Long, onBack: () -> Unit, onOpen: (Long) -> Unit) {
+fun LabelScreen(
+    id: Long, onBack: () -> Unit, onOpen: (Long) -> Unit,
+    // Everyone and the labels, as the store reads them; a screenshot test gives fixed ones, the store being empty on the JVM.
+    everyone: List<Contact>? = null, labels: List<Group>? = null
+) {
     val store: ContactStore = koinInject()
     val writer: ContactWriter = koinInject()
     val settingsStore: SettingsStore = koinInject()
     val settings by settingsStore.settings.collectAsState()
-    val all by store.contacts.collectAsState()
-    val groups by store.groups.collectAsState()
+    val storedAll by store.contacts.collectAsState()
+    val storedGroups by store.groups.collectAsState()
+    val all = everyone ?: storedAll
+    val groups = labels ?: storedGroups
     LaunchedEffect(Unit) { store.refresh() }
     val context = LocalContext.current
     val haptics = rememberHaptics()
@@ -81,12 +88,12 @@ fun LabelScreen(id: Long, onBack: () -> Unit, onOpen: (Long) -> Unit) {
     FloatingFrame(
         bottom = 24.dp,
         scroll = listState,
+        softEdge = true,
         top = {
-            FloatingTop(
-                title = label?.title ?: "Label",
-                leading = { FloatingAction(AppIcons.ArrowBack, "Back", onBack) },
-                trailing = { FloatingAction(AppIcons.Edit, "Rename", { renaming = true }) }
-            )
+            // The label's name bare and pinned, no back arrow (the system back leaves); Rename joins the page's action
+            // tiles (Frontr's point 55).
+            // https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/search/SearchScreen.kt#SearchScreen
+            FloatingTop(title = label?.title ?: "Label")
         }
     ) { padding ->
         LazyColumn(
@@ -104,6 +111,7 @@ fun LabelScreen(id: Long, onBack: () -> Unit, onOpen: (Long) -> Unit) {
                     if (numbers.isNotEmpty() && Reach.canMessage(context)) ActionTile(AppIcons.Message, "Message all") { Reach.message(context, numbers) }
                     if (emails.isNotEmpty() && Reach.canEmail(context)) ActionTile(AppIcons.Email, "Email all") { Reach.email(context, emails) }
                     ActionTile(AppIcons.PersonAdd, "Add people") { adding = true }
+                    ActionTile(AppIcons.Edit, "Rename") { renaming = true }
                     ActionTile(AppIcons.Delete, "Delete label", AlertRed) { deleting = true }
                 }
             }

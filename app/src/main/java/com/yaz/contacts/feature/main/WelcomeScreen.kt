@@ -15,18 +15,21 @@ package com.yaz.contacts.feature.main
 import android.app.NotificationManager
 import android.Manifest
 import androidx.activity.compose.LocalActivity
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsBottomHeight
-import androidx.compose.foundation.layout.windowInsetsTopHeight
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
@@ -41,6 +44,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -48,13 +52,10 @@ import androidx.core.app.ActivityCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.yaz.contacts.core.update.StoreLink
 import com.yaz.contacts.core.update.Updates
-import com.yaz.contacts.ui.component.BoldButton
 import com.yaz.contacts.ui.component.LoadingMark
 import com.yaz.contacts.ui.component.SetupTile
 import com.yaz.contacts.ui.component.SetupTileGrid
-import com.yaz.contacts.ui.component.leftText
-import com.yaz.contacts.ui.component.requiredDone
-import com.yaz.contacts.ui.component.requiredLeft
+import com.yaz.contacts.ui.component.StartCookie
 import com.yaz.contacts.ui.icon.AppIcons
 
 /**
@@ -90,17 +91,15 @@ internal fun rememberSetupTiles(setup: Setup = rememberSetup(), asked: Boolean =
     val contactsRefused = !contactsAllowed && asked && activity != null &&
         !ActivityCompat.shouldShowRequestPermissionRationale(activity, Manifest.permission.READ_CONTACTS)
 
+    // A tile is a name, one short fact and its state in words, none required: Start never waits, and a refused
+    // permission is said by the list's own page (Frontr's rememberSetupTiles, the user 2026-11-08).
+    // https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/welcome/WelcomeScreen.kt#rememberSetupTiles
     return listOfNotNull(
         SetupTile(
             id = "contacts", name = "Contacts", title = "Contacts", icon = AppIcons.Contacts,
-            state = when {
-                contactsAllowed -> "Allowed"
-                contactsRefused -> "Refused, open settings"
-                else -> "Not allowed"
-            },
-            summary = "To show, add and change the people on this phone. They stay on the phone and in your accounts. " +
-                if (contactsRefused) "It was refused, so Android's settings page for Contacts opens." else "Tap to allow it.",
-            done = contactsAllowed, required = true, error = contactsRefused,
+            state = if (contactsAllowed) "Allowed" else "Not allowed",
+            summary = "The people on this phone",
+            done = contactsAllowed, required = false, error = contactsRefused,
             onClick = {
                 onAsked()
                 setup.run(SetupStep.CONTACTS)
@@ -108,13 +107,8 @@ internal fun rememberSetupTiles(setup: Setup = rememberSetup(), asked: Boolean =
         ),
         if (!viaStore) SetupTile(
             id = "updates", name = "Updates", title = "Updates", icon = AppIcons.Update,
-            state = when {
-                !notificationsAllowed -> "Notifications not allowed"
-                canInstall -> "Allowed"
-                else -> "Installs not allowed"
-            },
-            summary = "Contacts installs its new versions, checked on GitHub. It needs notifications to tell you of a download, " +
-                "then Android's leave to install. Tap to allow it.",
+            state = if (canInstall && notificationsAllowed) "Allowed" else "Not allowed",
+            summary = "New versions from GitHub",
             done = canInstall && notificationsAllowed, required = false,
             onClick = {
                 if (!notificationsAllowed) setup.run(SetupStep.NOTIFICATIONS)
@@ -125,15 +119,16 @@ internal fun rememberSetupTiles(setup: Setup = rememberSetup(), asked: Boolean =
 }
 
 /**
- * The guide: the logo, the title, how many steps are left, the tiles, then Start (Done when reopened from Settings),
- * which waits for the required ones. Laid out as SetupScreen: header, steps, footer with the one button.
- * Ported from SetupScreen#SetupScreen of
- * https://github.com/florisboard/florisboard/blob/main/app/src/main/kotlin/dev/patrickgold/florisboard/app/setup/SetupScreen.kt#SetupScreen
- * and WelcomeScreen of
- * https://github.com/213YaZ786/Language/blob/main/app/src/main/java/com/yaz/language/feature/welcome/WelcomeScreen.kt#WelcomeScreen
+ * The guide: the running mark, one line saying what the app is, the tiles, then the round Start (Done when reopened
+ * from Settings), never waiting: a refused permission is said by the list's own page. [onStart] gets the button's
+ * centre in the window, where the app opens from (ContactsApp's StartReveal).
+ * Ported from WelcomeScreen of
+ * https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/welcome/WelcomeScreen.kt#WelcomeScreen
+ * not ported: Frontr's followed accounts and openAccounts (Contacts has no tab to land on), its OpenDialog and the
+ * UPDATES and NOTIFY choice dialogs (the Updates tile asks Android directly), onFinish (only Start closes the guide).
  */
 @Composable
-fun WelcomeScreen(reopened: Boolean = false, onStart: () -> Unit) {
+fun WelcomeScreen(reopened: Boolean = false, onStart: (origin: Offset) -> Unit) {
     val setup = rememberSetup()
     // Android's own question comes up by itself on arriving here, once;
     // the tile keeps its tap for whoever dismissed it.
@@ -152,51 +147,51 @@ fun WelcomeScreen(reopened: Boolean = false, onStart: () -> Unit) {
 }
 
 /**
- * What the guide draws from the tiles it is given: the layout of SetupScreen (header, steps, footer with the one
- * button), split from [WelcomeScreen] as Language's WelcomeContent is, so that a picture can be taken with fixed
- * tiles, without the system checks. Ported from
- * https://github.com/213YaZ786/Language/blob/main/app/src/main/java/com/yaz/language/feature/welcome/WelcomeScreen.kt#WelcomeContent
+ * What the guide draws from the tiles it is given, split from [WelcomeScreen] so that a picture can be taken with fixed
+ * tiles, without the system checks: the mark, one line, the tiles, Start, as one block centred in the window.
+ * Ported from WelcomeContent of
+ * https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/welcome/WelcomeScreen.kt#WelcomeContent
+ * (after MTGA's WelcomeContent, Language's and FlorisBoard's SetupScreen, with WhatsNewKit's centred block).
+ * not ported: leftText, requiredDone, requiredLeft and the BoldButton of the former guide (every tile shows its own
+ * state, none is required, the round StartCookie is the one button).
  */
 @Composable
-internal fun WelcomeContent(tiles: List<SetupTile>, reopened: Boolean, onStart: () -> Unit) {
+internal fun WelcomeContent(tiles: List<SetupTile>, reopened: Boolean, onStart: (origin: Offset) -> Unit) {
     val steps = tiles
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-    ) {
+    // WhatsNewView's body: the scrolling content is a block centred in the window when shorter than it (the viewport is
+    // the minimum height of the block). Drawn over the whole window, so it keeps clear of the system bars itself.
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val screen = maxHeight
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.widthIn(max = 720.dp).fillMaxWidth().padding(horizontal = 8.dp)
+            modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())
         ) {
-            Spacer(Modifier.windowInsetsTopHeight(WindowInsets.statusBars))
-            Spacer(Modifier.height(40.dp))
-            // The app's own mark, large and moving, as the guide before the tiles drew it (the user, 2026-11-07):
-            // https://github.com/213YaZ786/Contacts/blob/a633aa3/app/src/main/java/com/yaz/contacts/feature/main/WelcomeScreen.kt#WelcomeScreen
-            LoadingMark(size = 160.dp)
-            Spacer(Modifier.height(20.dp))
-            // Every title in the accent (the user, 2026-10-31), as Modules' SettingsSectionTitle.
-            Text("Welcome to Contacts", style = MaterialTheme.typography.displaySmall, color = MaterialTheme.colorScheme.primary, textAlign = TextAlign.Center)
-            Spacer(Modifier.height(8.dp))
-            Text(steps.leftText(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
-            Spacer(Modifier.height(24.dp))
-            SetupTileGrid(steps)
-
-            Spacer(Modifier.height(32.dp))
-            // Without the contacts permission the app cannot work: Start waits for it (the required tile).
-            val ready = steps.requiredDone()
-            BoldButton(filled = true, enabled = ready, onClick = onStart) { Text(if (reopened) "Done" else "Start") }
-            if (!ready) {
-                Spacer(Modifier.height(12.dp))
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+                modifier = Modifier
+                    .widthIn(max = 720.dp).fillMaxWidth().heightIn(min = screen)
+                    .windowInsetsPadding(WindowInsets.statusBars).padding(horizontal = 8.dp)
+            ) {
+                // The icon's own animation, as the guide played it before the tiles (the user, 2026-11-07).
+                LoadingMark(size = 160.dp)
+                Spacer(Modifier.height(16.dp))
+                // The model of every app's guide (the user, 2026-11-08): the mark, one line saying what the app is, the
+                // tiles, Start. No title, no "Welcome", no "N left": each tile shows its own state, none is required.
                 Text(
-                    "Still needed: " + steps.requiredLeft().joinToString(", ") { it.name },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    "Your phone's contacts",
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.padding(horizontal = 16.dp)
                 )
+                Spacer(Modifier.height(24.dp))
+                SetupTileGrid(steps)
+                Spacer(Modifier.height(40.dp))
+                // The panes kit's StartCookie: its morph is the library's MorphPolygonShape (start, end, progress).
+                StartCookie(description = if (reopened) "Done" else "Start", onClick = onStart)
+                Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
             }
-            Spacer(Modifier.height(24.dp))
-            Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
         }
     }
 }

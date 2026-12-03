@@ -65,7 +65,6 @@ import com.yaz.contacts.feature.contact.Poster
 import com.yaz.contacts.ui.component.EmptyZone
 import com.yaz.contacts.ui.component.BoldButton
 import com.yaz.contacts.ui.component.QuietButton
-import com.yaz.contacts.ui.component.FloatingAction
 import com.yaz.contacts.ui.component.FloatingFrame
 import com.yaz.contacts.ui.component.FloatingTop
 import com.yaz.contacts.ui.component.rememberHaptics
@@ -141,7 +140,11 @@ fun TapScreen(give: Boolean, own: Boolean = true, me: Details?, mePhoto: ImageBi
 
     FloatingFrame(
         bottom = 24.dp,
-        top = { FloatingTop(title = "Drop", leading = { FloatingAction(AppIcons.ArrowBack, "Back", onClick = { leave { back() } }) }) }
+        // The title bare and pinned, no back arrow: the system back leaves, through the BackHandler above that puts NFC
+        // back off first (Frontr's point 55).
+        // https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/search/SearchScreen.kt#SearchScreen
+        softEdge = true,
+        top = { FloatingTop(title = "Drop") }
     ) { padding ->
         val demo = BuildConfig.DEBUG && adapter == null
         when {

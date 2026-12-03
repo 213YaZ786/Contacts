@@ -33,6 +33,11 @@ class SettingsScreenshotTest : ScreenshotBase() {
     @Test
     fun folded() = screen("settings")
 
+    // Glass effects off, as Frontr's SettingsScreenshotTest draws its _plain pictures
+    // https://github.com/213YaZ786/Frontr/blob/main/app/src/test/java/com/frontr/app/screenshot/SettingsScreenshotTest.kt
+    @Test
+    fun foldedPlain() = screen("settings", plain = true)
+
     @Test
     fun contacts() = screen("settings_contacts", open = "Contacts")
 

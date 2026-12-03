@@ -2,6 +2,7 @@ package com.yaz.contacts.navigation
 
 import android.content.Intent
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -27,6 +28,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -76,8 +78,11 @@ import com.yaz.contacts.feature.settings.SettingsScreen
 import com.yaz.contacts.feature.tidy.LabelScreen
 import com.yaz.contacts.feature.tidy.TidyScreen
 import com.yaz.contacts.feature.tidy.TrashScreen
+import com.yaz.contacts.ui.component.StartRevealOverlay
+import com.yaz.contacts.ui.component.StartRevealState
 import com.yaz.contacts.ui.component.UpdatePrompt
 import com.yaz.contacts.ui.component.rememberHaptics
+import com.yaz.contacts.ui.component.startRevealHole
 import com.yaz.contacts.ui.glass.LocalGlass
 import com.yaz.contacts.ui.glass.LocalGlassBackdrop
 import com.yaz.contacts.ui.glass.ElevationTokens
@@ -408,21 +413,50 @@ private fun Main(onOpen: (Long) -> Unit, onMakeMe: () -> Unit, onEdit: (Long) ->
             // Above the sections' pill at the bottom of the list.
             MovableAddButton(onClick = onAdd, above = com.yaz.contacts.ui.component.DockClearance)
         }
-        if (showWelcome) {
+        // The guide stays drawn while the app opens from the Start button outward. Not saved: a turn of the screen ends it.
+        // Ported from FrontrApp's MainTabs, its guide overlay and closeWelcome:
+        // https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/navigation/FrontrApp.kt#MainTabs
+        // not ported: MainTabs (its tabs, dock and pager; Main here is the list's own frame, only the guide part is taken)
+        // not ported: go (MainTabs' tab switch; Contacts' guide has no tab to land on, so no openAccounts either)
+        // not ported: the predictive back's progress (the app turns predictive back off, PlainBack; a plain BackHandler
+        // closes the guide)
+        val startReveal = remember { StartRevealState() }
+        var revealing by remember { mutableStateOf(false) }
+        LaunchedEffect(revealing) {
+            if (revealing) startReveal.startRipple { revealing = false }
+        }
+
+        // [origin] is the Start button's centre, null when the guide closes any other way (back).
+        fun closeWelcome(origin: Offset? = null) {
+            showWelcome = false
+            reopened = false
+            if (!store.current.welcomeSeen) store.update { it.copy(welcomeSeen = true) }
+            if (origin != null && origin != Offset.Unspecified) {
+                startReveal.origin = origin
+                startReveal.currentPlayTime = 0f
+                revealing = true
+            }
+        }
+        BackHandler(enabled = showWelcome) { closeWelcome() }
+
+        // Above the list and the add button. A Surface also stops touches from reaching the screen underneath.
+        if (showWelcome || revealing) {
+            // Opaque over the app, with the page's ground and its ambient light. While the reveal runs, a hole opens in it.
             Surface(
-                Modifier.fillMaxSize().glassGround(LocalGlass.current, MaterialTheme.colorScheme.background),
+                Modifier
+                    .fillMaxSize()
+                    .then(if (revealing) Modifier.startRevealHole(startReveal) else Modifier)
+                    .glassGround(LocalGlass.current, MaterialTheme.colorScheme.background),
                 color = Color.Transparent,
                 contentColor = MaterialTheme.colorScheme.onBackground
             ) {
                 Readable {
-                    WelcomeScreen(reopened = reopened, onStart = {
-                        showWelcome = false
-                        reopened = false
-                        store.update { it.copy(welcomeSeen = true) }
-                    })
+                    WelcomeScreen(reopened = reopened, onStart = { origin -> closeWelcome(origin) })
                 }
             }
         }
+        // The sparkle ripple over the guide and the app, gone with the reveal.
+        if (revealing) StartRevealOverlay(startReveal)
     }
 }
 

@@ -82,9 +82,10 @@ import com.yaz.contacts.core.contacts.Labelled
 import com.yaz.contacts.data.contacts.ContactStore
 import com.yaz.contacts.data.contacts.ContactWriter
 import com.yaz.contacts.data.settings.SettingsStore
+import com.yaz.contacts.feature.common.PageButtons
+import com.yaz.contacts.feature.common.PageButtonsRoom
 import com.yaz.contacts.feature.contact.accountLabel
 import com.yaz.contacts.ui.component.ContactAvatar
-import com.yaz.contacts.ui.component.FloatingAction
 import com.yaz.contacts.ui.component.FloatingFrame
 import com.yaz.contacts.ui.component.FloatingPane
 import com.yaz.contacts.ui.component.FloatingTop
@@ -107,7 +108,11 @@ import org.koin.compose.koinInject
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun EditorScreen(contactId: Long?, prefill: Details?, onClose: () -> Unit, onSaved: (ContactWriter.Saved) -> Unit, me: Boolean = false, onCard: () -> Unit = {}) {
+fun EditorScreen(
+    contactId: Long?, prefill: Details?, onClose: () -> Unit, onSaved: (ContactWriter.Saved) -> Unit, me: Boolean = false, onCard: () -> Unit = {},
+    // The contact as the store reads it; a screenshot test gives a fixed one, the phone's store being empty on the JVM.
+    shown: Details? = null
+) {
     val store: ContactStore = koinInject()
     val writer: ContactWriter = koinInject()
     val settingsStore: SettingsStore = koinInject()
@@ -124,7 +129,7 @@ fun EditorScreen(contactId: Long?, prefill: Details?, onClose: () -> Unit, onSav
         val saved = settingsStore.current.defaultAccount
         // A new contact goes where the user said, else to the first synced account, so it is backed up.
         account = accounts.firstOrNull { it.key == saved } ?: accounts.firstOrNull { it.type != null } ?: accounts.firstOrNull()
-        val base = contactId?.let { store.details(it) }
+        val base = shown ?: contactId?.let { store.details(it) }
         original = base
         // Rows of accounts that take no changes stay out of the editor, untouched.
         draft = merge(base?.let { withoutLocked(it) } ?: Details(), prefill)
@@ -172,18 +177,27 @@ fun EditorScreen(contactId: Long?, prefill: Details?, onClose: () -> Unit, onSav
     }
 
     val pageScroll = rememberScrollState()
+    // The title bare and pinned, no Close or tick in a bar: Cancel and Save are two buttons at the bottom, above the
+    // keyboard, in the thumb's reach, Save filled (Frontr's point 55, Suite U10). Cancel asks before losing a change,
+    // as Close did; the system back asks nothing more than before.
+    // https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/search/SearchScreen.kt#SearchScreen
     FloatingFrame(
         bottom = 24.dp,
         scroll = pageScroll,
+        softEdge = true,
+        overlay = {
+            PageButtons(Modifier.align(Alignment.BottomCenter)) {
+                BoldButton(filled = true, onClick = ::save) { Text("Save") }
+                BoldButton(onClick = ::close) { Text("Cancel") }
+            }
+        },
         top = {
             FloatingTop(
                 title = when {
                     me && contactId == null -> "My card"
                     contactId == null -> "New contact"
                     else -> "Edit contact"
-                },
-                leading = { FloatingAction(AppIcons.Close, "Cancel", ::close) },
-                trailing = { FloatingAction(AppIcons.Done, "Save", ::save, tint = if (changed) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant) }
+                }
             )
         }
     ) { padding ->
@@ -274,7 +288,8 @@ fun EditorScreen(contactId: Long?, prefill: Details?, onClose: () -> Unit, onSav
                     more = true
                 }, modifier = Modifier.padding(top = 8.dp)) { Text("More fields") }
             }
-            Spacer(Modifier.height(32.dp))
+            // The last field stays above Cancel and Save.
+            Spacer(Modifier.height(32.dp + PageButtonsRoom))
             Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
         }
     }

@@ -51,7 +51,6 @@ import com.yaz.contacts.feature.contact.accountLabel
 import com.yaz.contacts.ui.component.BoldButton
 import com.yaz.contacts.ui.component.ContactAvatar
 import com.yaz.contacts.ui.component.QuietButton
-import com.yaz.contacts.ui.component.FloatingAction
 import com.yaz.contacts.ui.component.FloatingFrame
 import com.yaz.contacts.ui.component.FloatingTop
 import com.yaz.contacts.ui.component.ZoneAlertDialog
@@ -67,14 +66,20 @@ import org.koin.compose.koinInject
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun TidyScreen(onBack: () -> Unit, onOpen: (Long) -> Unit, onTrash: () -> Unit, onUndo: () -> Unit, onScan: () -> Unit, onTap: () -> Unit, onCard: () -> Unit, onLabel: (Long) -> Unit, onImport: (Uri) -> Unit, onImportText: (String) -> Unit) {
+fun TidyScreen(
+    onBack: () -> Unit, onOpen: (Long) -> Unit, onTrash: () -> Unit, onUndo: () -> Unit, onScan: () -> Unit, onTap: () -> Unit, onCard: () -> Unit, onLabel: (Long) -> Unit, onImport: (Uri) -> Unit, onImportText: (String) -> Unit,
+    // Everyone and the labels, as the store reads them; a screenshot test gives fixed ones, the store being empty on the JVM.
+    everyone: List<com.yaz.contacts.core.contacts.Contact>? = null, labels: List<com.yaz.contacts.core.contacts.Group>? = null
+) {
     val store: ContactStore = koinInject()
     val writer: ContactWriter = koinInject()
     val trash: Trash = koinInject()
     val settingsStore: SettingsStore = koinInject()
     val settings by settingsStore.settings.collectAsState()
-    val all by store.contacts.collectAsState()
-    val groups by store.groups.collectAsState()
+    val storedAll by store.contacts.collectAsState()
+    val storedGroups by store.groups.collectAsState()
+    val all = everyone ?: storedAll
+    val groups = labels ?: storedGroups
     val inTrash by trash.entries.collectAsState()
     val context = LocalContext.current
     val haptics = rememberHaptics()
@@ -103,7 +108,10 @@ fun TidyScreen(onBack: () -> Unit, onOpen: (Long) -> Unit, onTrash: () -> Unit, 
     FloatingFrame(
         bottom = 24.dp,
         scroll = pageScroll,
-        top = { FloatingTop(title = "Tidy up", leading = { FloatingAction(AppIcons.ArrowBack, "Back", onBack) }) }
+        // The title bare and pinned, no back arrow: the system back leaves (Frontr's point 55).
+        // https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/search/SearchScreen.kt#SearchScreen
+        softEdge = true,
+        top = { FloatingTop(title = "Tidy up") }
     ) { padding ->
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,

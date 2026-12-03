@@ -11,7 +11,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
@@ -41,10 +44,12 @@ import com.yaz.contacts.core.dial.Numbers
 import com.yaz.contacts.core.handoff.PickKind
 import com.yaz.contacts.data.contacts.ContactStore
 import com.yaz.contacts.data.settings.SettingsStore
+import com.yaz.contacts.feature.common.PageButtons
+import com.yaz.contacts.feature.common.PageButtonsRoom
 import com.yaz.contacts.feature.common.PersonLine
 import com.yaz.contacts.feature.main.SetupZone
+import com.yaz.contacts.ui.component.BoldButton
 import com.yaz.contacts.ui.component.EmptyZone
-import com.yaz.contacts.ui.component.FloatingAction
 import com.yaz.contacts.ui.component.FloatingFrame
 import com.yaz.contacts.ui.component.FloatingTop
 import com.yaz.contacts.ui.component.LoadingMark
@@ -65,11 +70,16 @@ data class PickRow(val uri: Uri, val value: String, val label: String)
  * for, and only the one row picked goes back to it.
  */
 @Composable
-fun PickScreen(kind: PickKind, title: String, onClose: () -> Unit, onPicked: (Uri) -> Unit) {
+fun PickScreen(
+    kind: PickKind, title: String, onClose: () -> Unit, onPicked: (Uri) -> Unit,
+    // Everyone, as the store reads them; a screenshot test gives fixed people here, the store being empty on the JVM.
+    everyone: List<Contact>? = null
+) {
     val store: ContactStore = koinInject()
     val settingsStore: SettingsStore = koinInject()
     val settings by settingsStore.settings.collectAsState()
-    val all by store.contacts.collectAsState()
+    val stored by store.contacts.collectAsState()
+    val all = everyone ?: stored
     LaunchedEffect(Unit) { store.refresh() }
     val context = LocalContext.current
     val haptics = rememberHaptics()
@@ -92,11 +102,21 @@ fun PickScreen(kind: PickKind, title: String, onClose: () -> Unit, onPicked: (Ur
     val shown = remember(withKind, query) { withKind?.let { Contacts.search(it, query) } }
 
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    // The title bare and pinned, no Close in a bar: Cancel is a button at the bottom, in the thumb's reach, and the
+    // system back goes back to the app that asked too (Frontr's point 55, Suite U10).
+    // https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/search/SearchScreen.kt#SearchScreen
     FloatingFrame(
-        bottom = 24.dp,
+        bottom = PageButtonsRoom + 24.dp + navBottom,
         scroll = listState,
+        softEdge = true,
+        overlay = {
+            PageButtons(Modifier.align(Alignment.BottomCenter)) {
+                BoldButton(onClick = onClose) { Text("Cancel") }
+            }
+        },
         top = {
-            FloatingTop(title = title, leading = { FloatingAction(AppIcons.Close, "Cancel", onClose) })
+            FloatingTop(title = title)
             Box(Modifier.fillMaxWidth().padding(top = 4.dp), contentAlignment = Alignment.TopCenter) { SetupZone() }
             Row(horizontalArrangement = Arrangement.Center, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
                 SearchPill(query, { query = it }, hint = "Search", modifier = Modifier.widthIn(max = 560.dp).weight(1f, fill = false).fillMaxWidth(), floating = true)

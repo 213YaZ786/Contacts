@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -42,16 +43,13 @@ import com.yaz.contacts.core.update.Updates
 import com.yaz.contacts.data.contacts.ContactStore
 import com.yaz.contacts.data.settings.ThemeMode
 import com.yaz.contacts.feature.contact.accountLabel
-import com.yaz.contacts.feature.main.rememberSetupTiles
 import com.yaz.contacts.navigation.LocalReadableInset
 import com.yaz.contacts.navigation.WidthClass
 import com.yaz.contacts.ui.component.BoldButton
 import com.yaz.contacts.ui.component.ChoiceDialog
-import com.yaz.contacts.ui.component.FloatingAction
 import com.yaz.contacts.ui.component.FloatingFrame
 import com.yaz.contacts.ui.component.FloatingTop
 import com.yaz.contacts.ui.component.GlassCheck
-import com.yaz.contacts.ui.component.LargeTitle
 import com.yaz.contacts.ui.component.SettingsActionTile
 import com.yaz.contacts.ui.component.SettingsFoldedSections
 import com.yaz.contacts.ui.component.SettingsHeaderSpacer
@@ -62,7 +60,6 @@ import com.yaz.contacts.ui.component.SettingsSwitchTile
 import com.yaz.contacts.ui.component.SettingsTile
 import com.yaz.contacts.ui.component.SettingsTileGrid
 import com.yaz.contacts.ui.component.ZoneAlertDialog
-import com.yaz.contacts.ui.component.leftText
 import com.yaz.contacts.ui.icon.AppIcons
 import com.yaz.contacts.ui.theme.TEXT_SCALES
 import com.yaz.contacts.ui.theme.textScaleLabel
@@ -81,8 +78,8 @@ private val SECTIONS = listOf(CONTACTS, PRIVACY, APPEARANCE, ABOUT)
 /**
  * Settings as tiles, rebuilt on Modules' SettingsTiles the way SMS's SettingsScreen is (SettingsScreen.kt in
  * SMS, feature/settings; Quick Settings' tile, AOSP SystemUI QSTileViewImpl):
- * a large title that folds as the page scrolls, every setting a tile with its value, a tap toggles or opens,
- * a long press explains, the sections side by side on a wide window and folded on a phone.
+ * the title bare and pinned, every setting a tile with its value, a tap or a long press toggles or opens,
+ * the sections side by side on a wide window and folded on a phone.
  */
 @Composable
 fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = koinViewModel()) {
@@ -102,20 +99,9 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = koinViewMo
         androidx.compose.foundation.ScrollState(0)
     }
 
-    // The guide's tile says how many steps are left, read from the system as the guide reads them
-    // (Language's SettingsScreen, guideValue = setup.leftText()):
-    // https://github.com/213YaZ786/Language/blob/main/app/src/main/java/com/yaz/language/feature/settings/SettingsScreen.kt
-    val guideValue = rememberSetupTiles().leftText()
-
     val store: ContactStore = koinInject()
     val accounts = remember { store.accounts() }
-    val everyone by store.contacts.collectAsState()
     val canLock = remember { com.yaz.contacts.core.security.AppLock.possible(context) }
-    // The people the list shows: the same two filters as the list (ListScreen).
-    val count = everyone?.let { all ->
-        all.filter { c -> settings.shownAccounts.isEmpty() || c.accounts.any { it in settings.shownAccounts } }
-            .count { c -> !settings.onlyWithNumbers || c.phones.isNotEmpty() }
-    }
     val savedIn = (accounts.firstOrNull { it.key == settings.defaultAccount } ?: accounts.firstOrNull { it.type != null } ?: accounts.firstOrNull())
         ?.let(::accountLabel) ?: "This phone"
     val shown = if (settings.shownAccounts.isEmpty()) "All accounts" else accounts.filter { it.key in settings.shownAccounts }.joinToString(", ") { accountLabel(it) }
@@ -222,9 +208,10 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = koinViewMo
         ),
         ABOUT to listOf(
             // Dialer's Guide tile (https://github.com/213YaZ786/Dialer/blob/main/app/src/main/java/com/yaz/dialer/feature/settings/SettingsScreen.kt).
+            // No count of steps left: each tile of the guide says its own state (Frontr, the user 2026-11-08).
             SettingsActionTile(
                 id = "guide", name = "Guide", title = "Guide", icon = AppIcons.Play,
-                value = guideValue, summary = "See the welcome guide again",
+                value = "", summary = "The welcome guide",
                 onClick = {
                     viewModel.replayGuide()
                     onBack()
@@ -234,10 +221,6 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = koinViewMo
                 id = "updates", name = "Updates", title = "Updates", icon = AppIcons.Update,
                 value = updatesLabel(settings.updates), summary = updatesLabel(settings.updates),
                 onClick = { dialog = OpenDialog.UPDATES }
-            ),
-            SettingsActionTile(
-                id = "version", name = "Contacts", title = "Contacts ${BuildConfig.VERSION_NAME}", icon = AppIcons.Info,
-                value = BuildConfig.VERSION_NAME, summary = "Your contacts with no account, no tracking and no ads."
             ),
             SettingsActionTile(
                 id = "numbers", name = "Phone numbers", title = "Phone numbers", icon = AppIcons.ContactPhone,
@@ -253,6 +236,17 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = koinViewMo
                 id = "source", name = "Source code", title = "Source code", icon = AppIcons.Code,
                 value = "github.com/213YaZ786/Contacts", summary = "github.com/213YaZ786/Contacts",
                 onClick = { uriHandler.openUri("https://github.com/213YaZ786/Contacts") }
+            ),
+            // The version and Thanks open nothing, so they are no tiles: the kit's SettingsTileGrid draws them after the
+            // tiles as plain centred text (SettingsTileText), as Frontr's About ends.
+            // https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/settings/SettingsScreen.kt#SettingsScreen
+            SettingsActionTile(
+                id = "version", name = "Contacts", title = "Contacts ${BuildConfig.VERSION_NAME}", icon = AppIcons.Info,
+                value = BuildConfig.VERSION_NAME, summary = ""
+            ),
+            SettingsActionTile(
+                id = "thanks", name = "Thanks", title = "Thanks", icon = AppIcons.Info,
+                value = "", summary = "libphonenumber, ZXing, Tesseract, Chromium's pictures"
             )
         )
     )
@@ -269,18 +263,20 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = koinViewMo
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = WidthClass.of(maxWidth) != WidthClass.COMPACT
         CompositionLocalProvider(LocalReadableInset provides if (wide) 0.dp else LocalReadableInset.current) {
+            // The title never moves (no scroll behaviour), the sections fade under it (softEdge); no back arrow, the
+            // system back leaves; no large title and no count line (Frontr's point 50).
+            // Ported from https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/settings/SettingsScreen.kt#SettingsScreen
             FloatingFrame(
                 bottom = 0.dp,
                 scroll = if (wide) detailScroll else compactScroll,
-                top = { FloatingTop("Settings", leading = { FloatingAction(AppIcons.ArrowBack, "Back", onBack) }) },
-                largeTitle = LargeTitle(
-                    "Settings",
-                    status = count?.let { if (it == 1) "1 contact" else "$it contacts" }
-                )
+                softEdge = true,
+                // "Settings" small and centred on the top line: the sections start 16 dp under it.
+                top = { FloatingTop("Settings") }
             ) { padding ->
                 if (wide) {
                     SettingsListDetail(
-                        padding = padding,
+                        // SettingsListDetail adds its own 24 dp: 8 dp less in the header gives the 16.
+                        padding = PaddingValues(top = (padding.calculateTopPadding() - 8.dp).coerceAtLeast(0.dp)),
                         sections = SECTIONS,
                         section = section,
                         onSection = { sectionId = it.id },
@@ -297,7 +293,7 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = koinViewMo
                             .padding(horizontal = LocalReadableInset.current)
                     ) {
                         SettingsHeaderSpacer(padding)
-                        Spacer(Modifier.height(24.dp))
+                        Spacer(Modifier.height(16.dp))
                         SettingsFoldedSections(SECTIONS, open = openSection, onOpen = { openId = it?.id.orEmpty() }) { which ->
                             val list: List<SettingsTile> = tiles[which].orEmpty() + actions[which].orEmpty()
                             if (list.isNotEmpty()) SettingsTileGrid(list)

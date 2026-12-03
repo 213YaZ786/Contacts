@@ -57,7 +57,6 @@ import com.yaz.contacts.feature.common.ActionTile
 import com.yaz.contacts.feature.common.EvenRows
 import com.yaz.contacts.ui.component.BoldButton
 import com.yaz.contacts.ui.component.EmptyZone
-import com.yaz.contacts.ui.component.FloatingAction
 import com.yaz.contacts.ui.component.FloatingFrame
 import com.yaz.contacts.ui.component.FloatingTop
 import com.yaz.contacts.ui.component.LoadingMark
@@ -104,9 +103,12 @@ fun CardScanScreen(onBack: () -> Unit, onDetails: (Details) -> Unit) {
     }
     var capture by remember { mutableStateOf<ImageCapture?>(null) }
 
+    // The title bare and pinned, no back arrow: the system back leaves (Frontr's point 55).
+    // https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/search/SearchScreen.kt#SearchScreen
     FloatingFrame(
         bottom = 24.dp,
-        top = { FloatingTop(title = "Business card", leading = { FloatingAction(AppIcons.ArrowBack, "Back", onBack) }) }
+        softEdge = true,
+        top = { FloatingTop(title = "Business card") }
     ) { padding ->
         when {
             !ready -> Column(

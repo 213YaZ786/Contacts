@@ -29,7 +29,6 @@ import com.yaz.contacts.data.contacts.Trash
 import com.yaz.contacts.feature.common.PersonLine
 import com.yaz.contacts.feature.common.rememberUndo
 import com.yaz.contacts.ui.component.EmptyZone
-import com.yaz.contacts.ui.component.FloatingAction
 import com.yaz.contacts.ui.component.FloatingFrame
 import com.yaz.contacts.ui.component.FloatingTop
 import com.yaz.contacts.ui.component.LoadingMark
@@ -47,13 +46,18 @@ import org.koin.compose.koinInject
  * anything is done; the state of now is kept, so it can be undone too.
  */
 @Composable
-fun UndoScreen(onBack: () -> Unit) {
+fun UndoScreen(
+    onBack: () -> Unit,
+    // The days kept, as the snapshots' folder lists them; a screenshot test gives fixed ones, the folder being empty on the JVM.
+    shownTimes: List<Long>? = null
+) {
     val snapshots: Snapshots = koinInject()
     val trash: Trash = koinInject()
     val haptics = rememberHaptics()
     val undo = rememberUndo()
     val scope = rememberCoroutineScope()
-    val times = remember { snapshots.times() }
+    val kept = remember { snapshots.times() }
+    val times = shownTimes ?: kept
     var asking by remember { mutableStateOf<Pair<Snapshots.Kept, Snapshot.Plan>?>(null) }
     var reading by remember { mutableStateOf<Long?>(null) }
     var working by remember { mutableStateOf(false) }
@@ -62,7 +66,10 @@ fun UndoScreen(onBack: () -> Unit) {
     FloatingFrame(
         bottom = 24.dp,
         scroll = listState,
-        top = { FloatingTop(title = "Undo changes", leading = { FloatingAction(AppIcons.ArrowBack, "Back", onBack) }) }
+        // The title bare and pinned, no back arrow: the system back leaves (Frontr's point 55).
+        // https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/search/SearchScreen.kt#SearchScreen
+        softEdge = true,
+        top = { FloatingTop(title = "Undo changes") }
     ) { padding ->
         if (times.isEmpty()) {
             EmptyZone(

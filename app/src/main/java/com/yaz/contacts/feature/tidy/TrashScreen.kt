@@ -4,8 +4,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Icon
@@ -31,7 +33,6 @@ import com.yaz.contacts.feature.common.rememberUndo
 import com.yaz.contacts.ui.component.BoldButton
 import com.yaz.contacts.ui.component.EmptyZone
 import com.yaz.contacts.ui.component.QuietButton
-import com.yaz.contacts.ui.component.FloatingAction
 import com.yaz.contacts.ui.component.FloatingFrame
 import com.yaz.contacts.ui.component.FloatingTop
 import com.yaz.contacts.ui.component.ZoneAlertDialog
@@ -45,12 +46,17 @@ import org.koin.compose.koinInject
 
 /** Deleted contacts while they wait: each can come back as it was, or go for good. */
 @Composable
-fun TrashScreen(onBack: () -> Unit, onRestored: (Long) -> Unit) {
+fun TrashScreen(
+    onBack: () -> Unit, onRestored: (Long) -> Unit,
+    // The deleted contacts as the trash's folder reads them; a screenshot test gives fixed ones, the folder being empty on the JVM.
+    shown: List<Trash.Entry>? = null
+) {
     val trash: Trash = koinInject()
     val store: ContactStore = koinInject()
     val settingsStore: SettingsStore = koinInject()
     val settings by settingsStore.settings.collectAsState()
-    val entries by trash.entries.collectAsState()
+    val stored by trash.entries.collectAsState()
+    val entries = shown ?: stored
     val haptics = rememberHaptics()
     val scope = rememberCoroutineScope()
     val undo = rememberUndo()
@@ -61,13 +67,11 @@ fun TrashScreen(onBack: () -> Unit, onRestored: (Long) -> Unit) {
     FloatingFrame(
         bottom = 24.dp,
         scroll = listState,
-        top = {
-            FloatingTop(
-                title = "Trash",
-                leading = { FloatingAction(AppIcons.ArrowBack, "Back", onBack) },
-                trailing = { if (entries.isNotEmpty()) FloatingAction(AppIcons.Delete, "Empty the trash", { emptying = true }, tint = AlertRed) }
-            )
-        }
+        softEdge = true,
+        // The title bare and pinned, no back arrow (the system back leaves); Empty the trash ends the list, under the
+        // people it empties (Frontr's point 55).
+        // https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/search/SearchScreen.kt#SearchScreen
+        top = { FloatingTop(title = "Trash") }
     ) { padding ->
         if (entries.isEmpty()) {
             EmptyZone(title = "The trash is empty", message = "Deleted contacts wait here ${settings.trashDays} days.", icon = AppIcons.DeleteOutline, modifier = Modifier.fillMaxSize().padding(padding))
@@ -107,6 +111,13 @@ fun TrashScreen(onBack: () -> Unit, onRestored: (Long) -> Unit) {
                             }
                         }
                     )
+                }
+            }
+            item(key = "empty") {
+                BoldButton(onClick = { emptying = true }, modifier = Modifier.padding(top = 16.dp)) {
+                    Icon(AppIcons.Delete, contentDescription = null, tint = AlertRed)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Empty the trash", color = AlertRed)
                 }
             }
         }

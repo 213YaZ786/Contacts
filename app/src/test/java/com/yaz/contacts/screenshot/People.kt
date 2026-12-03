@@ -7,9 +7,12 @@ import com.yaz.contacts.core.contacts.Account
 import com.yaz.contacts.core.contacts.Address
 import com.yaz.contacts.core.contacts.Contact
 import com.yaz.contacts.core.contacts.Details
+import com.yaz.contacts.core.contacts.Group
 import com.yaz.contacts.core.contacts.Labelled
 import com.yaz.contacts.core.contacts.Name
 import com.yaz.contacts.core.contacts.Organization
+import com.yaz.contacts.data.contacts.PrivateBook
+import com.yaz.contacts.data.contacts.Trash
 
 /**
  * The fixed people every picture draws, as Frontr's ListingScreenshotTest draws the real app over fixed subreddits
@@ -77,4 +80,56 @@ internal object People {
         name = Name(given = "يوسف", family = "بن علي"),
         phones = listOf(Labelled(rowId = 21, kind = Phone.TYPE_MOBILE, value = "+213551234567", primary = true))
     )
+
+    /** Two labels, the first with four people in it (the long name among them), the second empty. */
+    val labels = listOf(
+        Group(id = 1, title = "Atelier Lumière, équipe du samedi", account = "", count = 4),
+        Group(id = 2, title = "Family", account = "", count = 0)
+    )
+
+    /** Everyone, four of them in the first label. */
+    val labelled = everyone.map { if (it.id in setOf(1L, 2L, 4L, 8L)) it.copy(groups = setOf(1L)) else it }
+
+    /** Two pairs saved twice: the long name and the company once more, same numbers. */
+    val twice = everyone + listOf(
+        person(11, "Marie-Christine Delacroix-Beaumont", phones = listOf("+33612345678")),
+        person(12, "Joëlle Martin", "Martin, Joëlle", phones = listOf("+33698765432"))
+    )
+
+    /** The trash: the long name, an empty name and Bob, deleted lately. */
+    val trash = listOf(
+        Trash.Entry(id = "t1", deletedAt = FIXED_NOW - 1 * DAY, name = longName.name, details = longDetails, account = phone),
+        Trash.Entry(id = "t2", deletedAt = FIXED_NOW - 3 * DAY, name = "", details = Details(id = 3, phones = listOf(Labelled(kind = Phone.TYPE_MOBILE, value = "0611111111"))), account = phone),
+        Trash.Entry(id = "t3", deletedAt = FIXED_NOW - 12 * DAY, name = "Bob", details = Details(id = 5, display = "Bob"), account = phone)
+    )
+
+    /** The days the undo page offers: today, yesterday, a week and a month back. */
+    val days = listOf(0L, 1L, 7L, 29L).map { FIXED_NOW - it * DAY }
+
+    /** A private person: the Arabic one, kept sealed. */
+    val private = listOf(PrivateBook.Person(id = "p1", details = arabicDetails, at = FIXED_NOW - 2 * DAY))
+
+    /** A card as another phone's QR code or a file gives it: three people, one of them with a long name. */
+    val cards = """
+        BEGIN:VCARD
+        VERSION:3.0
+        N:Delacroix-Beaumont de la Tour-d'Auvergne;Marie-Christine;;;
+        FN:Marie-Christine Delacroix-Beaumont de la Tour-d'Auvergne
+        TEL;TYPE=CELL:+33612345678
+        EMAIL:marie-christine.delacroix-beaumont@example.org
+        END:VCARD
+        BEGIN:VCARD
+        VERSION:3.0
+        N:بن علي;يوسف;;;
+        FN:يوسف بن علي
+        TEL;TYPE=CELL:+213551234567
+        END:VCARD
+        BEGIN:VCARD
+        VERSION:3.0
+        N:Martin;Joëlle;;;
+        FN:Joëlle Martin
+        ORG:Atelier Lumière
+        TEL;TYPE=CELL:+33698765432
+        END:VCARD
+    """.trimIndent().replace("\n", "\r\n")
 }

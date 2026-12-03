@@ -49,7 +49,6 @@ import com.yaz.contacts.feature.common.EvenRows
 import com.yaz.contacts.feature.common.rememberUndo
 import com.yaz.contacts.ui.component.ContactAvatar
 import com.yaz.contacts.ui.component.EmptyZone
-import com.yaz.contacts.ui.component.FloatingAction
 import com.yaz.contacts.ui.component.FloatingFrame
 import com.yaz.contacts.ui.component.FloatingTop
 import com.yaz.contacts.ui.component.PersonActions
@@ -68,9 +67,14 @@ import org.koin.compose.koinInject
  * the other apps (and to be edited) in one tap.
  */
 @Composable
-fun PrivateScreen(id: String, onBack: () -> Unit, onPublic: (Long) -> Unit) {
+fun PrivateScreen(
+    id: String, onBack: () -> Unit, onPublic: (Long) -> Unit,
+    // The private people as the sealed book reads them; a screenshot test gives a fixed one, the book being empty on the JVM.
+    shown: List<PrivateBook.Person>? = null
+) {
     val book: PrivateBook = koinInject()
-    val people by book.people.collectAsState()
+    val stored by book.people.collectAsState()
+    val people = shown ?: stored
     val person = people.firstOrNull { it.id == id }
     val context = LocalContext.current
     val haptics = rememberHaptics()
@@ -82,7 +86,9 @@ fun PrivateScreen(id: String, onBack: () -> Unit, onPublic: (Long) -> Unit) {
     var deleting by remember { mutableStateOf(false) }
 
     val pageScroll = rememberScrollState()
-    FloatingFrame(bottom = 24.dp, scroll = pageScroll, top = { FloatingTop(title = "Private", leading = { FloatingAction(AppIcons.ArrowBack, "Back", onBack) }) }) { padding ->
+    // The title bare and pinned, no back arrow: the system back leaves (Frontr's point 55).
+    // https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/search/SearchScreen.kt#SearchScreen
+    FloatingFrame(bottom = 24.dp, scroll = pageScroll, softEdge = true, top = { FloatingTop(title = "Private") }) { padding ->
         if (person == null) {
             EmptyZone(title = "Not here", message = "This private contact was made visible or deleted.", icon = AppIcons.Lock, modifier = Modifier.fillMaxSize().padding(padding))
             return@FloatingFrame

@@ -47,7 +47,6 @@ import com.google.zxing.MultiFormatReader
 import com.google.zxing.PlanarYUVLuminanceSource
 import com.google.zxing.common.HybridBinarizer
 import com.yaz.contacts.ui.component.EmptyZone
-import com.yaz.contacts.ui.component.FloatingAction
 import com.yaz.contacts.ui.component.FloatingFrame
 import com.yaz.contacts.ui.component.FloatingTop
 import com.yaz.contacts.ui.component.rememberHaptics
@@ -78,9 +77,12 @@ fun ScanScreen(onBack: () -> Unit, onCard: (String) -> Unit) {
         }
     }
 
+    // The title bare and pinned, no back arrow: the system back leaves (Frontr's point 55).
+    // https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/search/SearchScreen.kt#SearchScreen
     FloatingFrame(
         bottom = 24.dp,
-        top = { FloatingTop(title = "Scan a contact", leading = { FloatingAction(AppIcons.ArrowBack, "Back", onBack) }) }
+        softEdge = true,
+        top = { FloatingTop(title = "Scan a contact") }
     ) { padding ->
         if (!allowed) {
             EmptyZone(

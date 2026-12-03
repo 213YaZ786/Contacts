@@ -75,9 +75,7 @@ import com.yaz.contacts.feature.common.DeleteQuestion
 import com.yaz.contacts.feature.common.rememberUndo
 import com.yaz.contacts.ui.component.ContactAvatar
 import com.yaz.contacts.ui.component.EmptyZone
-import com.yaz.contacts.ui.component.FloatingAction
 import com.yaz.contacts.ui.component.FloatingFrame
-import com.yaz.contacts.ui.component.FloatingTop
 import com.yaz.contacts.ui.component.HeroGlow
 import com.yaz.contacts.ui.component.PersonActions
 import com.yaz.contacts.ui.component.PersonActionSpec
@@ -163,19 +161,14 @@ fun ContactScreen(id: Long, onBack: () -> Unit, onEdit: (Long) -> Unit, onDelete
     }
     com.yaz.contacts.ui.theme.PersonTheme(seed) {
     val pageScroll = rememberScrollState()
+    // No bar: the page has no title, the system back leaves it, and Edit is one of its action tiles (Frontr's pages
+    // without chrome, point 54). The content still fades under the status bar (softEdge).
+    // https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/search/SearchScreen.kt#SearchScreen
     FloatingFrame(
         bottom = 24.dp,
         scroll = pageScroll,
-        top = {
-            FloatingTop(
-                title = null,
-                leading = { FloatingAction(AppIcons.ArrowBack, "Back", onBack) },
-                trailing = {
-                    val d = details
-                    if (d != null && !d.readOnly) FloatingAction(AppIcons.Edit, "Edit", { onEdit(id) })
-                }
-            )
-        }
+        softEdge = true,
+        top = {}
     ) { padding ->
         val d = details
         when {
@@ -197,7 +190,7 @@ fun ContactScreen(id: Long, onBack: () -> Unit, onEdit: (Long) -> Unit, onDelete
                     Verified(d)
                     SharedCard(d)
                     Spacer(Modifier.height(20.dp))
-                    Actions(d, onQr = { showQr = true }, onScan = onScan, onTap = onTap, onGive = { onGive(d.id) })
+                    Actions(d, onQr = { showQr = true }, onScan = onScan, onTap = onTap, onGive = { onGive(d.id) }, onEdit = { onEdit(id) })
                     Spacer(Modifier.height(16.dp))
                     Fields(d)
                     if (!android.provider.ContactsContract.isProfileId(d.id)) OnThisPhone(
@@ -520,12 +513,13 @@ private fun KeepBackDialog(d: Details, onDismiss: () -> Unit) {
 /** The ways to reach them, each a round pane of glass, wrapping onto a second line on a narrow screen. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Actions(d: Details, onQr: () -> Unit, onScan: () -> Unit, onTap: () -> Unit, onGive: () -> Unit) {
+private fun Actions(d: Details, onQr: () -> Unit, onScan: () -> Unit, onTap: () -> Unit, onGive: () -> Unit, onEdit: () -> Unit) {
     var choosingFields by remember { mutableStateOf(false) }
-    // The user's own card: only sharing it makes sense.
+    // The user's own card: sharing it, and changing it (Edit came down from the bar, as on anyone's page).
     if (android.provider.ContactsContract.isProfileId(d.id)) {
         val context = LocalContext.current
         EvenRows(minSlot = 96.dp, modifier = Modifier.widthIn(max = 640.dp)) {
+            if (!d.readOnly) ActionTile(AppIcons.Edit, "Edit") { onEdit() }
             // Drop (NFC), show mine, scan theirs: two phones swap cards face to face.
             if (com.yaz.contacts.BuildConfig.DEBUG || context.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_NFC_HOST_CARD_EMULATION)) ActionTile(AppIcons.Nfc, "Drop", accent = true) { onTap() }
             ActionTile(AppIcons.QrCode, "My QR code") { onQr() }
@@ -543,6 +537,8 @@ private fun Actions(d: Details, onQr: () -> Unit, onScan: () -> Unit, onTap: () 
     // Contacts' own tiles, appended to the shared flow (PersonActions' `extra`, as Dialer's Block and SMS's calls),
     // so all the rows are balanced together.
     val own = buildList {
+        // Edit, which the bar held, first of the page's own tiles; an account that takes no changes has none.
+        if (!d.readOnly) add(PersonActionSpec(AppIcons.Edit, "Edit") { onEdit() })
         if (d.emails.isNotEmpty() && Reach.canEmail(context)) add(PersonActionSpec(AppIcons.Email, "Email") {
             Reach.email(context, listOf(d.emails.first().value))
         })

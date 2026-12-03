@@ -66,7 +66,9 @@ import com.yaz.contacts.core.security.SafeImages
 import com.yaz.contacts.data.contacts.ContactStore
 import com.yaz.contacts.data.contacts.ContactWriter
 import com.yaz.contacts.feature.common.EvenRows
-import com.yaz.contacts.ui.component.FloatingAction
+import com.yaz.contacts.feature.common.PageButtons
+import com.yaz.contacts.feature.common.PageButtonsRoom
+import com.yaz.contacts.ui.component.BoldButton
 import com.yaz.contacts.ui.component.FloatingFrame
 import com.yaz.contacts.ui.component.FloatingTop
 import com.yaz.contacts.ui.component.LoadingMark
@@ -87,7 +89,11 @@ import org.koin.compose.koinInject
  * screen shows it the same way, at the phone's own proportions.
  */
 @Composable
-fun PosterScreen(id: Long, onBack: () -> Unit) {
+fun PosterScreen(
+    id: Long, onBack: () -> Unit,
+    // The contact as the store reads it; a screenshot test gives a fixed one, the phone's store being empty on the JVM.
+    shown: Details? = null
+) {
     val store: ContactStore = koinInject()
     val writer: ContactWriter = koinInject()
     val context = LocalContext.current
@@ -96,7 +102,7 @@ fun PosterScreen(id: Long, onBack: () -> Unit) {
     var details by remember { mutableStateOf<Details?>(null) }
     var look by remember { mutableStateOf(Look()) }
     LaunchedEffect(id) {
-        details = store.details(id)?.also { look = it.look }
+        details = (shown ?: store.details(id))?.also { look = it.look }
     }
     val photo by produceState<ImageBitmap?>(null, details?.id) {
         val d = details ?: return@produceState
@@ -111,17 +117,18 @@ fun PosterScreen(id: Long, onBack: () -> Unit) {
     var saving by remember { mutableStateOf(false) }
 
     val pageScroll = rememberScrollState()
+    // The title bare and pinned, no Close or tick in a bar: Cancel and Save are two buttons at the bottom, in the
+    // thumb's reach, Save filled (Frontr's point 55, Suite U10); the system back leaves as before.
+    // https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/search/SearchScreen.kt#SearchScreen
     FloatingFrame(
         bottom = 24.dp,
         scroll = pageScroll,
-        top = {
-            FloatingTop(
-                title = "Poster",
-                leading = { FloatingAction(AppIcons.Close, "Cancel", onBack) },
-                trailing = {
-                    FloatingAction(AppIcons.Done, "Save", {
-                        val d = details ?: return@FloatingAction
-                        if (saving) return@FloatingAction
+        softEdge = true,
+        overlay = {
+            PageButtons(Modifier.align(Alignment.BottomCenter)) {
+                BoldButton(filled = true, onClick = {
+                        val d = details ?: return@BoldButton
+                        if (saving) return@BoldButton
                         saving = true
                         scope.launch {
                             val ok = writer.save(d, d.copy(look = look), null) != null
@@ -131,10 +138,11 @@ fun PosterScreen(id: Long, onBack: () -> Unit) {
                                 onBack()
                             } else haptics.reject()
                         }
-                    }, tint = MaterialTheme.colorScheme.primary)
-                }
-            )
-        }
+                }) { Text("Save") }
+                BoldButton(onClick = onBack) { Text("Cancel") }
+            }
+        },
+        top = { FloatingTop(title = "Poster") }
     ) { padding ->
         val d = details
         if (d == null) {
@@ -160,7 +168,8 @@ fun PosterScreen(id: Long, onBack: () -> Unit) {
                 val long = maxOf(bounds.width(), bounds.height()).toFloat()
                 if (short > 0f && long > 0f) short / long else 9f / 19.5f
             }
-            val height = (room - padding.calculateTopPadding() - CONTROLS).coerceAtLeast(240.dp)
+            // Cancel and Save float at the bottom: the poster leaves them their room too.
+            val height = (room - padding.calculateTopPadding() - CONTROLS - PageButtonsRoom).coerceAtLeast(240.dp)
             val width = minOf(height * ratio, 360.dp)
             Poster(d.display, photo, look, Modifier.width(width).aspectRatio(ratio)) { look = it }
             if (photo != null) Text("Pinch to zoom, drag to frame", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -195,7 +204,7 @@ fun PosterScreen(id: Long, onBack: () -> Unit) {
                     }
                 }
             }
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(16.dp + PageButtonsRoom))
             Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
         }
         }
