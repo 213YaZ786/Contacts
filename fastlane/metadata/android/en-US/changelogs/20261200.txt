@@ -1,0 +1,12 @@
+New
+Material 3 Expressive look, no glass edges.
+A long press on a favourite or a number gives its actions.
+The letters at the edge fit any screen.
+Updates through Store.
+Private contacts and the lock never show in screenshots.
+
+Fixes
+Names are never cut.
+No text too small to read.
+Settings in short words, each in one place.
+A failed import or backup is said on the page.
