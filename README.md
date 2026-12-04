@@ -52,5 +52,6 @@ Works best with [Dialer](https://github.com/213YaZ786/Dialer) and
 MIT. Phone numbers: libphonenumber (Apache 2.0). QR codes: ZXing
 (Apache 2.0). Camera: CameraX (Apache 2.0). Text reading: Tesseract and
 Tesseract4Android (Apache 2.0). Encryption: Bouncy Castle (MIT). Ready profile pictures: Chromium's
-default user images (BSD, Copyright The Chromium Authors). Icons:
+default user images (BSD, Copyright The Chromium Authors). Letter rail:
+index-scrollbar by mooalot (MIT, Copyright (c) 2018). Icons:
 Material Icons (Apache 2.0).

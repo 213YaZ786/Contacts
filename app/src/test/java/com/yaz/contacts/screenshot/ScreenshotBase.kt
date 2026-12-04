@@ -199,6 +199,32 @@ abstract class ScreenshotBase {
         }
     }
 
+    // A short phone, 411 by 640 dp, by day and by night, as `<name>_short_light` and `_dark`: what gives way when the
+    // height runs short (the letter rail, requests.md point 7). Taken as captureEdge above, from Frontr's captureEdge
+    // https://github.com/213YaZ786/Frontr/blob/main/app/src/test/java/com/frontr/app/screenshot/ScreenshotBase.kt#captureEdge
+    protected fun captureShort(
+        name: String,
+        interact: () -> Unit = {},
+        body: @Composable () -> Unit
+    ) {
+        val savedQualifiers = RuntimeEnvironment.getQualifiers()
+        try {
+            RuntimeEnvironment.setQualifiers("w411dp-h640dp-420dpi")
+            listOf(false, true).forEach { night ->
+                val picture = pictures++
+                compose.mainClock.autoAdvance = true
+                compose.activity.setContent { Frame(night = night, plain = false, picture = picture, body = body) }
+                settle(false)
+                interact()
+                settle(false)
+                val path = "src/test/screenshots/${name}_short_${if (night) "dark" else "light"}.png"
+                compose.onRoot().captureRoboImage(path, roborazziOptions = options)
+            }
+        } finally {
+            RuntimeEnvironment.setQualifiers(savedQualifiers)
+        }
+    }
+
     private fun settle(held: Boolean) {
         if (held) compose.mainClock.advanceTimeBy(500L) else compose.waitForIdle()
     }

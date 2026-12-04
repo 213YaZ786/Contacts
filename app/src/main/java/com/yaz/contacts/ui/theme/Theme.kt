@@ -13,6 +13,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.isSpecified
+import kotlin.math.abs
 
 /** Material 3 with the wallpaper's colours, the same way as the other apps. */
 @Composable
@@ -43,7 +44,8 @@ fun AppTheme(
         }
     }
 
-    val typography = remember(textScale) { AppTypography.scaled(textScale) }
+    // A scale stored before point 7 (0.9) is read as its nearest step, so no text falls under 14 sp.
+    val typography = remember(textScale) { AppTypography.scaled(textScaleOf(textScale)) }
 
     // Material 3 Expressive (Suite U19, 2026-12-03): the theme with its expressive springs, as Frontr's Theme.kt.
     // https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/MaterialTheme.kt#MaterialExpressiveTheme
@@ -57,11 +59,17 @@ fun AppTheme(
     )
 }
 
-/** Text size steps offered in Settings. Applied on top of Android's own font size. */
-val TEXT_SCALES = listOf(0.9f, 1f, 1.15f, 1.3f)
+/**
+ * Text size steps offered in Settings. Applied on top of Android's own font size. Ported from Frontr's
+ * https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/ui/theme/Display.kt#TEXT_SCALES
+ * without its 0.9 "Small": no text under 14 sp (requests.md point 7, Suite U1).
+ */
+val TEXT_SCALES = listOf(1f, 1.15f, 1.3f)
+
+/** The step a stored scale is read as: the nearest of [TEXT_SCALES], so a 0.9 kept from before reads as 1. */
+fun textScaleOf(scale: Float): Float = TEXT_SCALES.minBy { abs(it - scale) }
 
 fun textScaleLabel(scale: Float): String = when (scale) {
-    0.9f -> "Small"
     1f -> "Default"
     1.15f -> "Large"
     1.3f -> "Largest"

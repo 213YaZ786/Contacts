@@ -63,6 +63,7 @@ import com.yaz.contacts.ui.component.ZoneAlertDialog
 import com.yaz.contacts.ui.icon.AppIcons
 import com.yaz.contacts.ui.theme.TEXT_SCALES
 import com.yaz.contacts.ui.theme.textScaleLabel
+import com.yaz.contacts.ui.theme.textScaleOf
 import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
 
@@ -201,8 +202,8 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = koinViewMo
             ),
             SettingsActionTile(
                 id = "textSize", name = "Text size", title = "Text size", icon = AppIcons.FormatSize,
-                value = textScaleLabel(settings.textScale),
-                summary = textScaleLabel(settings.textScale),
+                value = textScaleLabel(textScaleOf(settings.textScale)),
+                summary = textScaleLabel(textScaleOf(settings.textScale)),
                 onClick = { dialog = OpenDialog.TEXT_SIZE }
             )
         ),
@@ -320,7 +321,7 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = koinViewMo
         OpenDialog.TEXT_SIZE -> ChoiceDialog(
             title = "Text size",
             options = TEXT_SCALES.map { it to textScaleLabel(it) },
-            selected = settings.textScale,
+            selected = textScaleOf(settings.textScale),
             onPick = viewModel::setTextScale,
             onDismiss = { dialog = OpenDialog.NONE }
         )

@@ -55,6 +55,30 @@ internal object People {
     /** Everyone, four of them favourites, four changed lately. */
     val everyone = listOf(longName, arabic, noName, company, rawNumber, longWord) + others
 
+    /** One person for each letter the others leave out, monograms on their colour, no face (requests.md point 7). */
+    private val restOfAlphabet = listOf(
+        person(20, "Chloé Dubois", "Dubois, Chloé", phones = listOf("+33611223344")),
+        person(21, "Diego Fernández", "Fernández, Diego", phones = listOf("+34612345678")),
+        person(22, "Emma Larsen", "Larsen, Emma", phones = listOf("+4520123456")),
+        person(23, "Fatima Zahra Benali", "Benali, Fatima Zahra", phones = listOf("+212612345678")),
+        person(24, "Giulia Bianchi", "Bianchi, Giulia", phones = listOf("+393401234567")),
+        person(25, "Hana Novák", "Novák, Hana", phones = listOf("+420601234567")),
+        person(26, "Ingrid Johansson", "Johansson, Ingrid", phones = listOf("+46701234567")),
+        person(27, "Noah Müller", "Müller, Noah", phones = listOf("+41791234567")),
+        person(28, "Olga Petrova", "Petrova, Olga", phones = listOf("+79031234567")),
+        person(29, "Pedro Alves", "Alves, Pedro", phones = listOf("+351912345678")),
+        person(30, "Quentin Moreau", "Moreau, Quentin", phones = listOf("+33622334455")),
+        person(31, "Rania Haddad", "Haddad, Rania", phones = listOf("+96170123456")),
+        person(32, "Tomás Ortega", "Ortega, Tomás", phones = listOf("+5215512345678")),
+        person(33, "Uma Patel", "Patel, Uma", phones = listOf("+919812345678")),
+        person(34, "Xavier Laurent", "Laurent, Xavier", phones = listOf("+32470123456")),
+        person(35, "Yuki Tanaka", "Tanaka, Yuki", phones = listOf("+818012345678")),
+        person(36, "Zeynep Kaya", "Kaya, Zeynep", phones = listOf("+905321234567"))
+    )
+
+    /** Everyone and one person per missing letter: the rail holds the 26 letters, the Arabic one and #. */
+    val alphabet = everyone + restOfAlphabet
+
     /** People, none a favourite, none changed lately: For you and Favorites empty. */
     val quiet = everyone.map { it.copy(starred = false, updated = FIXED_NOW - 200 * DAY) }
 
