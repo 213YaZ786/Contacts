@@ -1,0 +1,157 @@
+package com.yaz.contacts.screenshot
+
+import android.Manifest
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.dropbox.differ.SimpleImageComparator
+import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
+import com.github.takahirom.roborazzi.RoborazziOptions
+import com.github.takahirom.roborazzi.captureScreenRoboImage
+import com.yaz.contacts.core.dial.Numbers
+import com.yaz.contacts.feature.contact.ContactScreen
+import com.yaz.contacts.feature.list.ListScreen
+import com.yaz.contacts.navigation.ReadableScroll
+import com.yaz.contacts.ui.glass.LocalGlass
+import com.yaz.contacts.ui.glass.glassGround
+import com.yaz.contacts.ui.glass.rememberGlassLook
+import com.yaz.contacts.ui.theme.AppTheme
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * The long press menu over the blurred page (requests.md point 6): over a favourite's card on the Favorites tab, and
+ * over a field row of the contact page (the second number: Call, Copy, Set default). The menu is a Dialog, so the
+ * picture is the window's (captureScreenRoboImage), as Frontr's FoldersScreenshotTest takes its folder's menu:
+ * https://github.com/213YaZ786/Frontr/blob/main/app/src/test/java/com/frontr/app/screenshot/FoldersScreenshotTest.kt#holdTech
+ * and https://github.com/213YaZ786/Frontr/blob/main/app/src/test/java/com/frontr/app/screenshot/PostMenuScreenshotTest.kt
+ * (the long press, then frames for the lift, the blur and the groups to settle; its own capture with its own options
+ * for menuFont200). Phone and tablet by day and by night, then 200 % text and a 360 dp phone.
+ */
+@OptIn(ExperimentalRoborazziApi::class)
+@RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(application = android.app.Application::class, sdk = [36])
+class LongPressMenuScreenshotTest : ScreenshotBase() {
+
+    @Before
+    fun allowContacts() {
+        shadowOf(compose.activity.application).grantPermissions(Manifest.permission.READ_CONTACTS, Manifest.permission.WRITE_CONTACTS)
+    }
+
+    // The node of [text] that takes a long press in the page in view (the pager keeps its other pages composed off
+    // screen to the side; the header also writes the first number), held as a finger.
+    private fun hold(text: String) {
+        val width = compose.onRoot().fetchSemanticsNode().size.width
+        val all = compose.onAllNodes(hasText(text) and SemanticsMatcher.keyIsDefined(SemanticsActions.OnLongClick))
+        val i = all.fetchSemanticsNodes().indexOfFirst { it.positionInRoot.x < width && it.positionInRoot.x + it.size.width > 0f }
+        all[i].performScrollTo()
+        // The kit's PillMenu lifts the picture its tracker recorded when the item was last drawn; Robolectric draws no
+        // frame of its own, so the screen is drawn once here, as a phone has drawn it before any finger lands.
+        compose.onRoot().captureToImage()
+        all[i].performTouchInput { longClick() }
+        repeat(30) { compose.mainClock.advanceTimeByFrame() }
+        compose.waitForIdle()
+    }
+
+    private fun holdCard() {
+        compose.onAllNodesWithContentDescription("Favorites").onFirst().performClick()
+        compose.waitForIdle()
+        hold("Valentina Ivanova")
+    }
+
+    private fun holdSecondNumber() = hold(Numbers.format(compose.activity, "+33140000000"))
+
+    // Under the blur, the dock's chosen tab (its glass lens) comes out a shade apart from run to run on the JVM: 1 to 3
+    // of 255 on some pixels of that spot only (measured over five runs), never seen, while every other picture is
+    // pixel-perfect. Those pictures take differ's own per-pixel colour distance (Roborazzi's
+    // CompareOptions.imageComparator, SimpleImageComparator, RGBA distance in 0..1) at 0.03 instead of 0.007: a shade
+    // of 4 on every channel at most is let through, a word or an edge that moves still fails, as no pixel may change.
+    // https://github.com/takahirom/roborazzi/blob/main/README.md
+    private val overDock = RoborazziOptions(
+        compareOptions = RoborazziOptions.CompareOptions(changeThreshold = 0f, imageComparator = SimpleImageComparator(maxDistance = 0.03f)),
+        recordOptions = RoborazziOptions.RecordOptions(resizeScale = 0.5)
+    )
+
+    // ScreenshotBase's frame and capture loop, with [overDock]'s options: phone and tablet by day and by night, then
+    // 200 % text and a 360 dp phone by day.
+    private fun captureOverDock(name: String, interact: () -> Unit, body: @Composable () -> Unit) {
+        val savedQualifiers = RuntimeEnvironment.getQualifiers()
+        val savedFontScale = RuntimeEnvironment.getFontScale()
+        val shots = listOf(
+            Triple("phone_light", "w411dp-h914dp-420dpi", false to 1f),
+            Triple("phone_dark", "w411dp-h914dp-420dpi", true to 1f),
+            Triple("tablet_light", "w1280dp-h800dp-320dpi", false to 1f),
+            Triple("tablet_dark", "w1280dp-h800dp-320dpi", true to 1f),
+            Triple("edge_font200", "w411dp-h914dp-420dpi", false to 2f),
+            Triple("edge_narrow", "w360dp-h760dp-xhdpi", false to 1f)
+        )
+        try {
+            shots.forEach { (suffix, qualifiers, look) ->
+                val (night, fontScale) = look
+                RuntimeEnvironment.setQualifiers(qualifiers)
+                RuntimeEnvironment.setFontScale(fontScale)
+                compose.mainClock.autoAdvance = true
+                compose.activity.setContent {
+                    CompositionLocalProvider(LocalInspectionMode provides true) {
+                        AppTheme(darkTheme = night, dynamicColor = false) {
+                            val glass = rememberGlassLook(MaterialTheme.colorScheme, true, quiet = true)
+                            CompositionLocalProvider(LocalGlass provides glass, LocalContentColor provides MaterialTheme.colorScheme.onBackground) {
+                                androidx.compose.runtime.key(suffix) {
+                                    Box(Modifier.fillMaxSize().glassGround(glass, MaterialTheme.colorScheme.background)) {
+                                        ReadableScroll { body() }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                compose.waitForIdle()
+                interact()
+                compose.waitForIdle()
+                captureScreenRoboImage("src/test/screenshots/${name}_$suffix.png", roborazziOptions = overDock)
+            }
+        } finally {
+            RuntimeEnvironment.setQualifiers(savedQualifiers)
+            if (RuntimeEnvironment.getFontScale() != savedFontScale) RuntimeEnvironment.setFontScale(savedFontScale)
+        }
+    }
+
+    @Test
+    fun favoriteCard() = captureOverDock("menu_favorite", interact = ::holdCard) {
+        ListScreen(onOpen = {}, onOpenPrivate = {}, onMakeMe = {}, onOpenSettings = {}, onOpenTidy = {}, all = People.everyone)
+    }
+
+    @Test
+    fun fieldRow() = capture("menu_field", interact = ::holdSecondNumber, window = true) {
+        ContactScreen(id = 1, onBack = {}, onEdit = {}, onDeleted = {}, shown = People.longDetails)
+    }
+
+    @Test
+    fun fieldRowEdge() = captureEdge("menu_field", interact = ::holdSecondNumber, window = true) {
+        ContactScreen(id = 1, onBack = {}, onEdit = {}, onDeleted = {}, shown = People.longDetails)
+    }
+}

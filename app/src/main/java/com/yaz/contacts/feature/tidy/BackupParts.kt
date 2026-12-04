@@ -59,6 +59,8 @@ fun BackupZone(accounts: List<Account>, failedBefore: Boolean = false) {
     var working by remember { mutableStateOf<String?>(null) }
     // The last backup could not be written: said on its own row, with Try again, until the next one is made.
     var failed by remember { mutableStateOf(failedBefore) }
+    // The file chosen to restore did not open with that passphrase: said on the restore row, Try again asks again.
+    var unread by remember { mutableStateOf<Uri?>(null) }
 
     val create = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
         val pass = passphrase
@@ -81,15 +83,25 @@ fun BackupZone(accounts: List<Account>, failedBefore: Boolean = false) {
     }
     val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> opening = uri }
 
+    // What is under way is said on the page, under the rows, the mark turning beside it, never in a pane over the page
+    // that only says it (requests.md point 5); the rows wait meanwhile. As Frontr's MoreComments says its loading:
+    // https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/post/PostDetailScreen.kt#MoreComments
     InfoZone("Encrypted backup") {
         InfoRow(
             AppIcons.Lock,
             "Make an encrypted backup",
             if (failed) "The backup could not be saved" else "For a new phone",
-            onClick = { making = true },
-            trailing = if (failed) ({ QuietButton(onClick = { making = true }) { Text("Try again") } }) else null
+            onClick = if (working == null) ({ making = true }) else null,
+            trailing = if (failed && working == null) ({ QuietButton(onClick = { making = true }) { Text("Try again") } }) else null
         )
-        InfoRow(AppIcons.Restore, "Restore an encrypted backup", null, onClick = { open.launch(arrayOf("*/*")) })
+        InfoRow(
+            AppIcons.Restore,
+            "Restore an encrypted backup",
+            if (unread != null) "Wrong passphrase, or not a backup" else null,
+            onClick = if (working == null) ({ open.launch(arrayOf("*/*")) }) else null,
+            trailing = if (unread != null && working == null) ({ QuietButton(onClick = { opening = unread }) { Text("Try again") } }) else null
+        )
+        working?.let { what -> InfoRow(AppIcons.History, what, null, onClick = null, trailing = { LoadingMark(size = 22.dp) }) }
     }
 
     if (making) PassphraseDialog(twice = true, title = "Passphrase for the backup", onDismiss = { making = false }) { pass ->
@@ -101,6 +113,7 @@ fun BackupZone(accounts: List<Account>, failedBefore: Boolean = false) {
     opening?.let { uri ->
         PassphraseDialog(twice = false, title = "Passphrase of the backup", onDismiss = { opening = null }) { pass ->
             opening = null
+            unread = null
             working = "Opening the backup…"
             scope.launch {
                 val read = backups.read(uri, pass)
@@ -108,7 +121,7 @@ fun BackupZone(accounts: List<Account>, failedBefore: Boolean = false) {
                 working = null
                 if (read == null) {
                     haptics.reject()
-                    undo.show("Wrong passphrase, or not a backup", null)
+                    unread = uri
                 } else book = read
             }
         }
@@ -143,14 +156,6 @@ fun BackupZone(accounts: List<Account>, failedBefore: Boolean = false) {
                 }) { Text("Restore") }
             },
             dismissButton = { QuietButton(onClick = { book = null }) { Text("Cancel") } }
-        )
-    }
-    working?.let { what ->
-        ZoneAlertDialog(
-            onDismissRequest = {},
-            icon = { LoadingMark(size = 48.dp) },
-            title = { Text(what) },
-            confirmButton = {}
         )
     }
 }

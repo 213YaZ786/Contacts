@@ -5,11 +5,14 @@ import android.content.Intent
 import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
+import android.provider.ContactsContract.CommonDataKinds.Email
+import android.provider.ContactsContract.CommonDataKinds.Phone
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -81,6 +84,10 @@ import com.yaz.contacts.ui.component.PersonActions
 import com.yaz.contacts.ui.component.PersonActionSpec
 import com.yaz.contacts.ui.component.PersonBadge
 import com.yaz.contacts.ui.component.PersonHeader
+import com.yaz.contacts.ui.component.PillItem
+import com.yaz.contacts.ui.component.PillMenu
+import com.yaz.contacts.ui.component.PillMotion
+import com.yaz.contacts.ui.component.rememberPillMenu
 import com.yaz.contacts.ui.component.LoadingMark
 import com.yaz.contacts.feature.common.ActionTile
 import com.yaz.contacts.feature.common.EvenRows
@@ -192,7 +199,20 @@ fun ContactScreen(id: Long, onBack: () -> Unit, onEdit: (Long) -> Unit, onDelete
                     Spacer(Modifier.height(20.dp))
                     Actions(d, onQr = { showQr = true }, onScan = onScan, onTap = onTap, onGive = { onGive(d.id) }, onEdit = { onEdit(id) })
                     Spacer(Modifier.height(16.dp))
-                    Fields(d)
+                    // Set default and Clear default from a field's menu, as AOSP's ContactSaveService runs setSuperPrimary
+                    // (IS_SUPER_PRIMARY and IS_PRIMARY to 1, the others of its kind left to the provider, here set to 0)
+                    // and clearPrimary (both to 0), one save after another as the switches, on the contact stored now.
+                    // https://android.googlesource.com/platform/packages/apps/Contacts/+/refs/heads/main/src/com/android/contacts/ContactSaveService.java#clearPrimary
+                    Fields(d, onDefault = if (d.readOnly) null else { info, on ->
+                        scope.launch {
+                            switchWrites.withLock {
+                                val now = store.details(id) ?: return@withLock
+                                val edited = if (info.mimeType == Phone.CONTENT_ITEM_TYPE) now.copy(phones = now.phones.map { if (it.rowId == info.id) it.copy(primary = on) else if (on) it.copy(primary = false) else it })
+                                else now.copy(emails = now.emails.map { if (it.rowId == info.id) it.copy(primary = on) else if (on) it.copy(primary = false) else it })
+                                if (writer.save(now, edited, null) != null) haptics.done() else haptics.reject()
+                            }
+                        }
+                    })
                     if (!android.provider.ContactsContract.isProfileId(d.id)) OnThisPhone(
                         d,
                         onRingtone = {
@@ -601,13 +621,48 @@ private fun ShareChoice(icon: ImageVector, title: String, note: String, onClick:
     }
 }
 
-/** Everything the contact holds, a zone per kind, only the kinds it has. */
+/**
+ * Everything the contact holds, a zone per kind, only the kinds it has. A long press on a value opens its menu
+ * (onCreateContextMenu); [onDefault] saves a phone or an email as the default (true) or clears it (false), given by a
+ * page whose contact can be edited: without it (the private page, a read-only contact) the menus hold no default.
+ */
 @Composable
-internal fun Fields(d: Details) {
+internal fun Fields(d: Details, onDefault: ((EntryContextMenuInfo, Boolean) -> Unit)? = null) {
     val context = LocalContext.current
     val res = context.resources
+    val haptics = rememberHaptics()
+    val undo = rememberUndo()
     // The same number in two merged accounts is shown once.
     val phones = d.phones.distinctBy { it.value.filter(Char::isDigit).takeLast(9) }
+
+    // AOSP's onContextItemSelected: Copy puts the entry on the clipboard, here with its haptic and the word Copied;
+    // Set default and Clear default go to the page that saves them, as AOSP hands them to its ContactSaveService.
+    // https://android.googlesource.com/platform/packages/apps/Contacts/+/refs/heads/main/src/com/android/contacts/quickcontact/QuickContactActivity.java#onContextItemSelected
+    // not ported: the ClassCastException catch of item.getMenuInfo() (the info is typed here), the default branch's
+    // IllegalArgumentException (the ids are an enum).
+    fun onContextItemSelected(item: ContextMenuIds, menuInfo: EntryContextMenuInfo) {
+        when (item) {
+            ContextMenuIds.COPY_TEXT -> {
+                haptics.firm()
+                Reach.copy(context, menuInfo.copyLabel, menuInfo.copyText)
+                undo.show("Copied", null)
+            }
+            ContextMenuIds.SET_DEFAULT -> onDefault?.invoke(menuInfo, true)
+            ContextMenuIds.CLEAR_DEFAULT -> onDefault?.invoke(menuInfo, false)
+        }
+    }
+
+    // An entry's menu: its own [actions], then Copy and the defaults. Only a phone or an email carries its data row
+    // ([entry]): the defaults are theirs alone (onCreateContextMenu's "Only allow primary support for Phone and Email").
+    fun menuOf(copyText: String, copyLabel: String?, mimeType: String? = null, entry: com.yaz.contacts.core.contacts.Labelled? = null, actions: List<PillItem> = emptyList()) =
+        onCreateContextMenu(
+            EntryContextMenuInfo(copyText, copyLabel ?: "Contact", mimeType, entry?.primary == true, entry?.rowId ?: 0L),
+            actions,
+            isContactEditable = onDefault != null,
+            onlyOnePhoneNumber = phones.size == 1,
+            onlyOneEmail = d.emails.size == 1,
+            onContextItemSelected = ::onContextItemSelected
+        )
     if (phones.isNotEmpty()) InfoZone("Phone") {
         phones.forEach { p ->
             InfoRow(
@@ -615,7 +670,11 @@ internal fun Fields(d: Details) {
                 value = Numbers.format(context, p.value),
                 label = Field.PHONE.label(res, p.kind, p.custom) + if (p.primary) ", default" else "", // joined with a comma, as AOSP Dialer's CallLogEntryText.java (https://android.googlesource.com/platform/packages/apps/Dialer/+/refs/heads/main/java/com/android/dialer/calllogutils/CallLogEntryText.java)
                 onClick = { Reach.call(context, p.value) },
-                copy = p.value,
+                // A number's menu: Call and Message, as the list's menu of a person gives them, then Copy and the default.
+                menu = menuOf(p.value, Field.PHONE.label(res, p.kind, p.custom), Phone.CONTENT_ITEM_TYPE, p, listOfNotNull(
+                    PillItem(AppIcons.Call, "Call", PillMotion.BOUNCE, AnswerGreen) { Reach.call(context, p.value) },
+                    if (Reach.canMessage(context)) PillItem(AppIcons.Message, "Message", PillMotion.WIGGLE) { Reach.message(context, listOf(p.value)) } else null
+                )),
                 trailing = if (Reach.canMessage(context)) ({
                     IconButton(onClick = { Reach.message(context, listOf(p.value)) }) { Icon(AppIcons.Message, "Message", tint = MaterialTheme.colorScheme.primary) }
                 }) else null
@@ -623,10 +682,20 @@ internal fun Fields(d: Details) {
         }
     }
     if (d.emails.isNotEmpty()) InfoZone("Email") {
-        d.emails.forEach { e -> InfoRow(AppIcons.Email, e.value, Field.EMAIL.label(res, e.kind, e.custom), onClick = { Reach.email(context, listOf(e.value)) }, copy = e.value) }
+        d.emails.forEach { e ->
+            val label = Field.EMAIL.label(res, e.kind, e.custom)
+            InfoRow(AppIcons.Email, e.value, label, onClick = { Reach.email(context, listOf(e.value)) }, menu = menuOf(e.value, label, Email.CONTENT_ITEM_TYPE, e, listOf(
+                PillItem(AppIcons.Email, "Email", PillMotion.WIGGLE) { Reach.email(context, listOf(e.value)) }
+            )))
+        }
     }
     if (d.addresses.isNotEmpty()) InfoZone("Address") {
-        d.addresses.forEach { a -> InfoRow(AppIcons.Place, a.lines, Field.POSTAL.label(res, a.kind, a.custom), onClick = { Reach.map(context, a.lines) }, copy = a.lines) }
+        d.addresses.forEach { a ->
+            val label = Field.POSTAL.label(res, a.kind, a.custom)
+            InfoRow(AppIcons.Place, a.lines, label, onClick = { Reach.map(context, a.lines) }, menu = menuOf(a.lines, label, actions = listOf(
+                PillItem(AppIcons.Place, "Open in maps", PillMotion.BOUNCE) { Reach.map(context, a.lines) }
+            )))
+        }
     }
     val events = d.events.mapNotNull { e -> Dates.parse(e.value)?.let { e to it } }
     if (events.isNotEmpty()) InfoZone("Dates") {
@@ -646,7 +715,7 @@ internal fun Fields(d: Details) {
                 value = Dates.spoken(date),
                 label = listOfNotNull(Field.EVENT.label(res, e.kind, e.custom), note).joinToString(", "),
                 onClick = null,
-                copy = Dates.spoken(date),
+                menu = menuOf(Dates.spoken(date), Field.EVENT.label(res, e.kind, e.custom)),
                 // On the day, a word to them goes through the messaging app.
                 trailing = if (days == 0L && d.phones.isNotEmpty() && Reach.canMessage(context)) ({
                     IconButton(onClick = { Reach.message(context, listOf(d.phones.first().value)) }) { Icon(AppIcons.Message, "Write to them", tint = MaterialTheme.colorScheme.primary) }
@@ -655,21 +724,21 @@ internal fun Fields(d: Details) {
         }
     }
     if (d.websites.isNotEmpty()) InfoZone("Website") {
-        d.websites.forEach { w -> InfoRow(AppIcons.Link, w.value, Field.WEBSITE.label(res, w.kind, w.custom), onClick = { Reach.web(context, w.value) }, copy = w.value) }
+        d.websites.forEach { w -> InfoRow(AppIcons.Link, w.value, Field.WEBSITE.label(res, w.kind, w.custom), onClick = { Reach.web(context, w.value) }, menu = menuOf(w.value, Field.WEBSITE.label(res, w.kind, w.custom))) }
     }
     if (d.relations.isNotEmpty()) InfoZone("Relationships") {
-        d.relations.forEach { r -> InfoRow(AppIcons.Group, r.value, Field.RELATION.label(res, r.kind, r.custom), onClick = null, copy = r.value) }
+        d.relations.forEach { r -> InfoRow(AppIcons.Group, r.value, Field.RELATION.label(res, r.kind, r.custom), onClick = null, menu = menuOf(r.value, Field.RELATION.label(res, r.kind, r.custom))) }
     }
     if (d.messengers.isNotEmpty() || d.sips.isNotEmpty()) InfoZone("Chat") {
-        d.messengers.forEach { m -> InfoRow(AppIcons.Message, m.value, m.custom?.takeIf { it.isNotBlank() } ?: "Chat", onClick = null, copy = m.value) }
-        d.sips.forEach { s -> InfoRow(AppIcons.Call, s.value, "SIP, " + Field.SIP.label(res, s.kind, s.custom), onClick = null, copy = s.value) }
+        d.messengers.forEach { m -> InfoRow(AppIcons.Message, m.value, m.custom?.takeIf { it.isNotBlank() } ?: "Chat", onClick = null, menu = menuOf(m.value, m.custom?.takeIf { it.isNotBlank() } ?: "Chat")) }
+        d.sips.forEach { s -> InfoRow(AppIcons.Call, s.value, "SIP, " + Field.SIP.label(res, s.kind, s.custom), onClick = null, menu = menuOf(s.value, "SIP")) }
     }
     if (d.others.isNotEmpty()) InfoZone("In other apps") {
         d.others.forEach { o ->
             InfoRow(AppIcons.Link, o.label, o.app.takeIf { it.isNotBlank() && it != o.label }, onClick = { Reach.other(context, o.rowId, o.mimetype) })
         }
     }
-    d.note?.value?.let { note -> InfoZone("Notes") { InfoRow(AppIcons.Edit, note, null, onClick = null, copy = note) } }
+    d.note?.value?.let { note -> InfoZone("Notes") { InfoRow(AppIcons.Edit, note, null, onClick = null, menu = menuOf(note, "Notes")) } }
     val store: ContactStore = koinInject()
     val groups by store.groups.collectAsState()
     val mine = groups.filter { it.id in d.groups }
@@ -826,7 +895,11 @@ fun InfoZone(title: String, content: @Composable ColumnScope.() -> Unit) {
     }
 }
 
-/** One value: a tap does what it is for, a long press copies it. */
+/**
+ * One value: a tap does what it is for, a long press opens [menu], the row's long press menu (requests.md point 6), the
+ * row lifted over the blurred page as the list's line is: the kit's PillMenu tracker on the row, its open() on the long
+ * press. The lifted row takes a container of its own while the menu is open, so its words stand on the blur.
+ */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun InfoRow(
@@ -834,33 +907,29 @@ fun InfoRow(
     value: String,
     label: String?,
     onClick: (() -> Unit)?,
-    copy: String? = null,
+    menu: List<PillItem>? = null,
     tint: Color? = null,
     trailing: (@Composable () -> Unit)? = null
 ) {
-    val context = LocalContext.current
     val haptics = rememberHaptics()
-    val undo = rememberUndo()
+    val held = rememberPillMenu()
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
+            .then(if (menu != null) held.tracker else Modifier)
             .clip(ShapeDefaults.Large)
+            .then(if (menu != null && held.shown) Modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh) else Modifier)
             .combinedClickable(
-                enabled = onClick != null || copy != null,
+                enabled = onClick != null || menu != null,
                 onClick = {
                     if (onClick != null) {
                         haptics.tick()
                         onClick()
                     }
                 },
-                onLongClick = copy?.let { text ->
-                    {
-                        haptics.firm()
-                        Reach.copy(context, label ?: "Contact", text)
-                        undo.show("Copied", null)
-                    }
-                }
+                onLongClickLabel = if (menu != null) "More" else null,
+                onLongClick = if (menu != null) held::open else null
             )
             .padding(start = 16.dp, end = if (trailing != null) 4.dp else 16.dp, top = 10.dp, bottom = 10.dp)
     ) {
@@ -871,6 +940,70 @@ fun InfoRow(
         }
         trailing?.invoke()
     }
+    if (menu != null) PillMenu(held, menu)
+}
+
+// What a field's menu holds besides the field's own actions: AOSP Contacts' quick contact's ContextMenuIds.
+// https://android.googlesource.com/platform/packages/apps/Contacts/+/refs/heads/main/src/com/android/contacts/quickcontact/QuickContactActivity.java#ContextMenuIds
+internal enum class ContextMenuIds { COPY_TEXT, CLEAR_DEFAULT, SET_DEFAULT }
+
+/**
+ * What the menu of an entry knows of it, as AOSP's EntryContextMenuInfo carries it: the text Copy puts on the clipboard
+ * and its label, the entry's mime type, whether it is the contact's default of its kind, and its data row's id.
+ */
+internal class EntryContextMenuInfo(
+    val copyText: String,
+    val copyLabel: String,
+    val mimeType: String?,
+    val isSuperPrimary: Boolean,
+    val id: Long
+)
+
+/**
+ * The long press menu of a field row, built as AOSP Contacts' quick contact builds the context menu of an entry:
+ * Copy for every entry; then, only on a contact that can be edited, Clear default on the entry that is the default,
+ * else Set default on one of several phones or emails. The row's own [actions] come first (a number's Call and
+ * Message, an email's Email, an address's Open in maps; requests.md point 6), each answered by
+ * [onContextItemSelected] for Copy and the defaults, as AOSP's onContextItemSelected answers its ids.
+ * Ported from https://android.googlesource.com/platform/packages/apps/Contacts/+/refs/heads/main/src/com/android/contacts/quickcontact/QuickContactActivity.java#onCreateContextMenu
+ * not ported: menu.setHeaderTitle(info.getCopyText()) (the row itself is lifted over the menu, its value its header),
+ * the menuInfo null check (a row with no menu keeps its long press to itself).
+ */
+internal fun onCreateContextMenu(
+    info: EntryContextMenuInfo,
+    actions: List<PillItem>,
+    isContactEditable: Boolean,
+    onlyOnePhoneNumber: Boolean,
+    onlyOneEmail: Boolean,
+    onContextItemSelected: (ContextMenuIds, EntryContextMenuInfo) -> Unit
+): List<PillItem> {
+    val menu = actions.toMutableList()
+    menu += PillItem(AppIcons.Copy, "Copy", PillMotion.BOUNCE) { onContextItemSelected(ContextMenuIds.COPY_TEXT, info) }
+
+    // Don't allow setting or clearing of defaults for non-editable contacts
+    if (!isContactEditable) {
+        return menu
+    }
+
+    val selectedMimeType = info.mimeType
+
+    // Defaults to true will only enable the detail to be copied to the clipboard.
+    var onlyOneOfMimeType = true
+
+    // Only allow primary support for Phone and Email content types
+    if (Phone.CONTENT_ITEM_TYPE == selectedMimeType) {
+        onlyOneOfMimeType = onlyOnePhoneNumber
+    } else if (Email.CONTENT_ITEM_TYPE == selectedMimeType) {
+        onlyOneOfMimeType = onlyOneEmail
+    }
+
+    // Checking for previously set default
+    if (info.isSuperPrimary) {
+        menu += PillItem(AppIcons.Close, "Clear default", PillMotion.DROP) { onContextItemSelected(ContextMenuIds.CLEAR_DEFAULT, info) }
+    } else if (!onlyOneOfMimeType) {
+        menu += PillItem(AppIcons.Done, "Set default", PillMotion.BOUNCE) { onContextItemSelected(ContextMenuIds.SET_DEFAULT, info) }
+    }
+    return menu
 }
 
 @OptIn(ExperimentalFoundationApi::class)

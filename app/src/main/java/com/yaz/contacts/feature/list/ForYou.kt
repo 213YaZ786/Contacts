@@ -23,6 +23,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -39,7 +40,9 @@ import com.yaz.contacts.core.handoff.Reach
 import com.yaz.contacts.feature.common.ListHeading
 import com.yaz.contacts.feature.common.PersonLine
 import com.yaz.contacts.ui.component.ContactAvatar
+import com.yaz.contacts.ui.component.PillMenuState
 import com.yaz.contacts.ui.component.ZoneSurface
+import com.yaz.contacts.ui.component.rememberPillMenu
 import com.yaz.contacts.ui.component.rememberHaptics
 import com.yaz.contacts.ui.icon.AppIcons
 import com.yaz.contacts.ui.theme.AnswerGreen
@@ -106,11 +109,14 @@ fun ForYouPage(
 /**
  * The right tab: the few favourites as large cards, two to a row (one on a
  * narrow screen is never the case: a phone is wide enough for two), their
- * face big, their name, and a call or a message in one tap.
+ * face big, their name, and a call or a message in one tap. A long press
+ * lifts the card into the person's long press menu, [menu], the one their
+ * line in All opens (requests.md point 6), as the list's line wires it: the
+ * kit's PillMenu tracker on the card, its open() on the long press.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun FavoriteCards(favorites: List<Contact>, padding: PaddingValues, onOpen: (Long) -> Unit, onLongPress: (Contact) -> Unit, state: androidx.compose.foundation.lazy.LazyListState) {
+fun FavoriteCards(favorites: List<Contact>, padding: PaddingValues, onOpen: (Long) -> Unit, menu: @Composable (Contact, PillMenuState) -> Unit, state: androidx.compose.foundation.lazy.LazyListState) {
     val context = LocalContext.current
     val haptics = rememberHaptics()
     LazyColumn(
@@ -129,15 +135,19 @@ fun FavoriteCards(favorites: List<Contact>, padding: PaddingValues, onOpen: (Lon
             val nameSize = com.yaz.contacts.ui.component.rememberGroupLabelSize(row.map { it.name }, nameStyle, (maxWidth - 12.dp) / 2 - 20.dp)
             // The two of a row as tall as each other, the actions on one line.
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Max)) {
-                row.forEach { c ->
+                row.forEach { c -> key(c.id) {
                     // A card on the page: Material 3's extra large corner, 28 dp (ShapeDefaults,
                     // https://developer.android.com/reference/kotlin/androidx/compose/material3/ShapeDefaults).
                     val shape = ShapeDefaults.ExtraLarge
+                    // The card is what lifts: the tracker records it, the long press opens its menu (open() gives the firm tick).
+                    val held = rememberPillMenu()
+                    menu(c, held)
                     ZoneSurface(
                         shape = shape,
-                        modifier = Modifier.weight(1f).fillMaxHeight().clip(shape).combinedClickable(
+                        modifier = Modifier.weight(1f).fillMaxHeight().then(held.tracker).clip(shape).combinedClickable(
                             onClick = { haptics.tick(); onOpen(c.id) },
-                            onLongClick = { haptics.firm(); onLongPress(c) }
+                            onLongClickLabel = "More",
+                            onLongClick = held::open
                         )
                     ) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxSize().padding(top = 18.dp, bottom = 14.dp, start = 10.dp, end = 10.dp)) {
@@ -154,7 +164,7 @@ fun FavoriteCards(favorites: List<Contact>, padding: PaddingValues, onOpen: (Lon
                             }
                         }
                     }
-                }
+                } }
                 if (row.size == 1) Spacer(Modifier.weight(1f))
             }
           }

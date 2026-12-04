@@ -112,41 +112,41 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = koinViewMo
         else -> "${settings.lockAfterSeconds / 60} minutes after you leave"
     }
 
+    // Each tile a name and one short fact, no sentence and no final period (requests.md point 5, as Frontr's tiles).
     val tiles: Map<SettingsSection, List<SettingsSwitchTile>> = mapOf(
         CONTACTS to listOf(
             SettingsSwitchTile(
                 id = "lastFirst", name = "Last name first", title = "Last name first", icon = AppIcons.Person,
-                summary = "Names shown as Martin, Joëlle.",
+                summary = "Martin, Joëlle",
                 checked = settings.lastNameFirst, onChange = viewModel::setLastNameFirst
             ),
             SettingsSwitchTile(
                 id = "onlyNumbers", name = "With a number", title = "Only contacts with a number", icon = AppIcons.Call,
-                summary = "People with only an email or an address stay out of the list.",
+                summary = "No one without a number",
                 checked = settings.onlyWithNumbers, onChange = viewModel::setOnlyWithNumbers
             )
         ),
         PRIVACY to listOf(
             SettingsSwitchTile(
                 id = "lock", name = "Lock Contacts", title = "Lock Contacts", icon = AppIcons.Lock,
-                summary = if (canLock) "Opens with your fingerprint, face or the phone's PIN, from the app, the widget and other apps."
-                else "Set a screen lock on the phone first.",
+                summary = if (canLock) "Fingerprint, face or PIN" else "Needs a screen lock",
                 checked = settings.lock && canLock, enabled = canLock, onChange = viewModel::setLock
             ),
             SettingsSwitchTile(
                 id = "recents", name = "Hide in recents", title = "Hide in recent apps", icon = AppIcons.Hidden,
-                summary = "The app's preview stays blank in recent apps.",
+                summary = "Blank preview in recent apps",
                 checked = settings.hideInRecents, onChange = viewModel::setHideInRecents
             )
         ),
         APPEARANCE to listOf(
             SettingsSwitchTile(
                 id = "black", name = "Pure black", title = "Pure black", icon = AppIcons.Night,
-                summary = "Black background in dark mode.",
+                summary = "Deeper blacks at night",
                 checked = settings.pureBlack, onChange = viewModel::setPureBlack
             ),
             SettingsSwitchTile(
                 id = "glass", name = "Glass effects", title = "Glass effects", icon = AppIcons.AutoAwesome,
-                summary = "Buttons and panes in liquid glass.",
+                summary = "Liquid glass panes",
                 checked = settings.glass, onChange = viewModel::setGlass
             )
         )
@@ -162,7 +162,7 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = koinViewMo
             ),
             SettingsActionTile(
                 id = "savedIn", name = "Saved in", title = "New contacts saved in", icon = AppIcons.Account,
-                value = savedIn, summary = "New contacts are saved in $savedIn",
+                value = savedIn, summary = savedIn,
                 onClick = { dialog = OpenDialog.ACCOUNT }
             ),
             SettingsActionTile(
@@ -172,17 +172,17 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = koinViewMo
             ),
             SettingsActionTile(
                 id = "trash", name = "Trash", title = "Trash", icon = AppIcons.DeleteOutline,
-                value = "${settings.trashDays} days", summary = "Deleted contacts kept ${settings.trashDays} days",
+                value = "${settings.trashDays} days", summary = "Kept ${settings.trashDays} days",
                 onClick = { dialog = OpenDialog.TRASH }
             ),
             SettingsActionTile(
                 id = "accounts", name = "Accounts", title = "Accounts", icon = AppIcons.PersonAdd,
-                value = "Android's settings", summary = "Add an account to sync contacts with",
+                value = "Android's settings", summary = "Android's settings",
                 onClick = { open(context, Intent(android.provider.Settings.ACTION_ADD_ACCOUNT).putExtra(android.provider.Settings.EXTRA_AUTHORITIES, arrayOf(android.provider.ContactsContract.AUTHORITY))) }
             ),
             SettingsActionTile(
                 id = "blocked", name = "Blocked numbers", title = "Blocked numbers", icon = AppIcons.Block,
-                value = "Android's list", summary = "The list Android keeps for every app",
+                value = "Android's list", summary = "Android's list",
                 onClick = { open(context, context.getSystemService(TelecomManager::class.java).createManageBlockedNumbersIntent()) }
             )
         ),
@@ -202,7 +202,7 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = koinViewMo
             SettingsActionTile(
                 id = "textSize", name = "Text size", title = "Text size", icon = AppIcons.FormatSize,
                 value = textScaleLabel(settings.textScale),
-                summary = textScaleLabel(settings.textScale) + ", on top of Android's font size",
+                summary = textScaleLabel(settings.textScale),
                 onClick = { dialog = OpenDialog.TEXT_SIZE }
             )
         ),
@@ -211,7 +211,8 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = koinViewMo
             // No count of steps left: each tile of the guide says its own state (Frontr, the user 2026-11-08).
             SettingsActionTile(
                 id = "guide", name = "Guide", title = "Guide", icon = AppIcons.Play,
-                value = "", summary = "The welcome guide",
+                // Its fact on the tile's second line, never an empty one (point 2 saw it blank).
+                value = "See again", summary = "See again",
                 onClick = {
                     viewModel.replayGuide()
                     onBack()
@@ -224,7 +225,7 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = koinViewMo
             ),
             SettingsActionTile(
                 id = "numbers", name = "Phone numbers", title = "Phone numbers", icon = AppIcons.ContactPhone,
-                value = "libphonenumber", summary = "libphonenumber by Google, Apache License 2.0",
+                value = "libphonenumber", summary = "libphonenumber, Apache License 2.0",
                 onClick = { uriHandler.openUri("https://github.com/google/libphonenumber") }
             ),
             SettingsActionTile(

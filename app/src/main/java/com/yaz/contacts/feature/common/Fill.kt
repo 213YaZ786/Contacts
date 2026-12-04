@@ -36,6 +36,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.isSpecified
+import com.yaz.contacts.ui.component.ReadableMinSize
 import com.yaz.contacts.ui.component.groupLabelSize
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -183,7 +184,8 @@ private fun TileText(text: String, style: TextStyle, side: Dp) {
         BasicText(
             text,
             style = style.copy(color = LocalContentColor.current, textAlign = TextAlign.Center),
-            autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = style.fontSize, stepSize = 0.5.sp)
+            // Never under 14 sp (requests.md point 5): the kit's floor, as PersonActions' tile label.
+            autoSize = TextAutoSize.StepBased(minFontSize = ReadableMinSize, maxFontSize = style.fontSize, stepSize = 0.5.sp)
         )
         return
     }

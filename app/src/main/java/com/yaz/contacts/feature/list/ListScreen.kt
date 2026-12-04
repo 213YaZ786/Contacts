@@ -303,7 +303,9 @@ fun ListScreen(
                         onOpen = onOpen,
                         state = state
                     )
-                    f == Filter.Favorites && query.isBlank() && list.isNotEmpty() -> FavoriteCards(list, padding, onOpen = onOpen, onLongPress = { c -> onOpen(c.id) }, state = state)
+                    // A card's long press opens the person's menu, as their line in All, without Select: the cards
+                    // have no choosing mode (requests.md point 6).
+                    f == Filter.Favorites && query.isBlank() && list.isNotEmpty() -> FavoriteCards(list, padding, onOpen = onOpen, menu = { c, held -> ContactMenu(held, c, onDelete = { deleting = listOf(it) }, onSelect = null) }, state = state)
                     list.isEmpty() -> EmptyZone(
                         title = if (query.isNotBlank()) "No one found" else when (f) {
                             Filter.Recent -> "No one lately"
@@ -539,9 +541,9 @@ private fun PeopleList(
     }
 }
 
-/** The long press menu of a person, two columns of tiles: call, write, star, share, choose, delete. */
+/** The long press menu of a person: call, write, star, share, choose (when [onSelect] is given), delete last in red. */
 @Composable
-private fun ContactMenu(menu: com.yaz.contacts.ui.component.PillMenuState, c: Contact, onDelete: (Contact) -> Unit, onSelect: (Long) -> Unit) {
+private fun ContactMenu(menu: com.yaz.contacts.ui.component.PillMenuState, c: Contact, onDelete: (Contact) -> Unit, onSelect: ((Long) -> Unit)?) {
     val context = LocalContext.current
     val writer: ContactWriter = koinInject()
     val scope = rememberCoroutineScope()
@@ -557,7 +559,7 @@ private fun ContactMenu(menu: com.yaz.contacts.ui.component.PillMenuState, c: Co
                 scope.launch { writer.star(c.id, !c.starred) }
             },
             PillItem(AppIcons.Share, "Share", PillMotion.BOUNCE) { Reach.share(context, listOf(c.lookup), c.name) },
-            PillItem(AppIcons.CheckCircle, "Select", PillMotion.BOUNCE) { onSelect(c.id) },
+            onSelect?.let { select -> PillItem(AppIcons.CheckCircle, "Select", PillMotion.BOUNCE) { select(c.id) } },
             PillItem(AppIcons.Delete, "Delete", PillMotion.DROP, AlertRed, danger = true) { onDelete(c) }
         ),
         columns = 2

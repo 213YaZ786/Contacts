@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.ShapeDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -79,8 +80,9 @@ fun LetterRail(letters: List<String>, onLetter: (String) -> Unit, modifier: Modi
             // The rail's chip: Material 3's large corner, 16 dp (ShapeDefaults,
             // https://developer.android.com/reference/kotlin/androidx/compose/material3/ShapeDefaults).
             shape = ShapeDefaults.Large,
+            // A minimum width, never a fixed one: its letters are labelSmall, 14 sp since point 5, and grow with the font.
             modifier = Modifier
-                .width(28.dp)
+                .widthIn(min = 28.dp)
                 .onSizeChanged { height = it.height.toFloat().coerceAtLeast(1f) }
                 .semantics { contentDescription = "Jump to a letter" }
                 .pointerInput(letters) {

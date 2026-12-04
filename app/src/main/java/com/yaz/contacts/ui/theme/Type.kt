@@ -41,10 +41,17 @@ val AppTypography = Typography(
         fontSize = 14.sp,
         lineHeight = 20.sp
     ),
+    // No text under 14 sp (requests.md point 5, Suite U1): the small styles take bodyMedium's and labelLarge's size and
+    // line height, their weights kept (Typography.kt of androidx material3: bodySmall Normal, label styles Medium).
+    // Ported from https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/ui/theme/Type.kt#Typography
+    // (Frontr's point 43). Material's own bodySmall and labelMedium, copied with the size and line height of the style
+    // above: the weight, the letter spacing and the line height style stay Material's.
+    bodySmall = Typography().bodySmall.copy(fontSize = 14.sp, lineHeight = 20.sp),
+    labelMedium = Typography().labelMedium.copy(fontSize = 14.sp, lineHeight = 20.sp),
     labelSmall = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Medium,
-        fontSize = 11.sp,
-        lineHeight = 16.sp
+        fontSize = 14.sp,
+        lineHeight = 20.sp
     )
 )
