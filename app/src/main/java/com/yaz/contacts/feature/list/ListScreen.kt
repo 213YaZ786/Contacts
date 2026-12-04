@@ -522,7 +522,10 @@ private fun PeopleList(
             }
         }
         if (rail) {
-            val favCount = 1 + (if (grouped && me != null) 2 else 0) + (if (favorites.isNotEmpty()) 2 else 0) + (if (birthdays.isNotEmpty()) 1 else 0) + (if (me != null) 1 else 0)
+            // The items above the first heading, as the LazyColumn above emits them: my card and Shared with you, Keep in
+            // touch and Talked with often, the birthdays, the favourites' heading and tiles. Counting one too many put the
+            // jump on the letter's first person, its heading left above it under the search pill (requests.md point 9).
+            val favCount = (if (me != null) 2 else 0) + (if (grouped && me != null) 2 else 0) + (if (birthdays.isNotEmpty()) 1 else 0) + (if (favorites.isNotEmpty()) 2 else 0)
             LetterRail(
                 letters = groups.keys.toList(),
                 onLetter = { letter ->
@@ -531,6 +534,9 @@ private fun PeopleList(
                         if (l == letter) break
                         at += 1 + group.size
                     }
+                    // scrollToItem brings the heading to the top of the viewport, which starts under the top content
+                    // padding: FloatingFrame's measured header, the search pill included, so the heading sits just under it.
+                    // https://github.com/androidx/androidx/blob/androidx-main/compose/foundation/foundation/src/commonMain/kotlin/androidx/compose/foundation/lazy/LazyListState.kt#scrollToItem
                     scope.launch { list.scrollToItem(at) }
                 },
                 modifier = Modifier

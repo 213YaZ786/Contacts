@@ -84,6 +84,8 @@ fun PrivateScreen(
     val store: ContactStore = koinInject()
     val settings: SettingsStore = koinInject()
     var deleting by remember { mutableStateOf(false) }
+    // No screenshot, recording or casting of a private person while the page is shown (requests.md point 8).
+    com.yaz.contacts.core.system.SecureScreen()
 
     val pageScroll = rememberScrollState()
     // The title bare and pinned, no back arrow: the system back leaves (Frontr's point 55).

@@ -45,6 +45,8 @@ fun ComponentActivity.Locked(content: @Composable () -> Unit) {
         return
     }
     val activity = this
+    // The lock screen is never captured or cast (requests.md point 8).
+    com.yaz.contacts.core.system.SecureScreen(activity)
     LaunchedEffect(Unit) { AppLock.ask(activity) }
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,

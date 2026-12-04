@@ -42,7 +42,11 @@ A contacts app for Android. No account, no tracking, no ads.
 Contacts stay in Android's own contacts and in your accounts (Google,
 CardDAV), where your other apps find them. The app connects only to
 GitHub, to check for its own updates and, once on your tap, to fetch the
-data that reads business cards.
+data that reads business cards. With [Store](https://github.com/213YaZ786/Store),
+our installer, on the phone, one permission lets Contacts tell Store when
+it opens and when you leave it, and Store keeps it up to date. Private
+contacts and the lock screen never show in screenshots, recordings or
+casting.
 
 Works best with [Dialer](https://github.com/213YaZ786/Dialer) and
 [SMS](https://github.com/213YaZ786/SMS), and with any phone and messaging app.
@@ -53,5 +57,5 @@ MIT. Phone numbers: libphonenumber (Apache 2.0). QR codes: ZXing
 (Apache 2.0). Camera: CameraX (Apache 2.0). Text reading: Tesseract and
 Tesseract4Android (Apache 2.0). Encryption: Bouncy Castle (MIT). Ready profile pictures: Chromium's
 default user images (BSD, Copyright The Chromium Authors). Letter rail:
-index-scrollbar by mooalot (MIT, Copyright (c) 2018). Icons:
-Material Icons (Apache 2.0).
+index-scrollbar by mooalot (MIT, Copyright (c) 2018). Screens kept out of
+screenshots: Mihon (Apache 2.0). Icons: Material Icons (Apache 2.0).

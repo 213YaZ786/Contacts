@@ -6,8 +6,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.activity.compose.setContent
@@ -16,6 +23,7 @@ import com.yaz.contacts.feature.list.LetterRail
 import com.yaz.contacts.feature.list.ListScreen
 import com.yaz.contacts.ui.theme.AppTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RuntimeEnvironment
@@ -73,6 +81,29 @@ class LetterRailScreenshotTest : ScreenshotBase() {
                 if (currentPosition() != null) up()
                 down(Offset(centerX, height * 0.1f))
             }
+        }, body = list)
+    }
+
+    // A jump to M on the short phone (requests.md point 9): the heading lands whole under the search pill, its top at
+    // or below the pill's bottom (the field's bottom and the 14 dp under it inside the pill, SearchPill.kt), read as
+    // Compose's testing guide reads a node's bounds (https://developer.android.com/develop/ui/compose/testing/apis).
+    @Test
+    fun jumpShort() {
+        allowContacts()
+        captureShort("list_rail_jump", interact = {
+            val rail = compose.onNodeWithContentDescription("Jump to a letter").fetchSemanticsNode()
+            compose.runOnUiThread { rail.config[SemanticsActions.CustomActions].first { it.label == "M" }.action() }
+            compose.waitForIdle()
+            // The heading is the one node whose only text is "M" on the page shown (the pager keeps For you and Favorites
+            // beside it, a face's letter merges into its line); the rail's letters are left out.
+            val notRail = hasContentDescription("Jump to a letter")
+            val onlyM = SemanticsMatcher("only the text M") { node -> node.config.getOrNull(SemanticsProperties.Text)?.map { it.text } == listOf("M") }
+            val width = compose.onRoot().fetchSemanticsNode().boundsInRoot.width
+            val heading = compose.onAllNodes(onlyM and !hasAnyAncestor(notRail)).fetchSemanticsNodes()
+                .map { it.boundsInRoot }.single { it.left >= 0f && it.left < width }
+            val field = compose.onNode(hasSetTextAction()).fetchSemanticsNode().boundsInRoot
+            val pillBottom = field.bottom + with(compose.density) { 14.dp.toPx() }
+            assertTrue("heading at ${heading.top}, pill ends at $pillBottom", heading.top >= pillBottom)
         }, body = list)
     }
 
