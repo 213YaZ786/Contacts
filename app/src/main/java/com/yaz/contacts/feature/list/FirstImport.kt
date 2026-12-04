@@ -40,6 +40,7 @@ import com.yaz.contacts.ui.component.BoldButton
 import com.yaz.contacts.ui.component.QuietButton
 import com.yaz.contacts.ui.component.ZoneSurface
 import com.yaz.contacts.ui.component.rememberHaptics
+import com.yaz.contacts.ui.component.PageGutter
 import com.yaz.contacts.ui.icon.AppIcons
 
 /**
@@ -52,7 +53,7 @@ internal fun FirstImport(padding: PaddingValues, onImportFile: () -> Unit, onImp
     // Centred while it fits; longer (the steps open), it scrolls under the floating panes.
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
     Box(
-        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = maxHeight).padding(padding).padding(horizontal = 16.dp, vertical = 24.dp),
+        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = maxHeight).padding(padding).padding(horizontal = PageGutter, vertical = 24.dp),
         contentAlignment = Alignment.Center
     ) {
         Column(Modifier.widthIn(max = 520.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {

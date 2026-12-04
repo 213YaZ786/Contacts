@@ -55,6 +55,7 @@ import com.yaz.contacts.ui.component.FloatingPane
 import com.yaz.contacts.ui.component.ZoneAlertDialog
 import com.yaz.contacts.ui.component.ZoneSurface
 import com.yaz.contacts.ui.component.rememberHaptics
+import com.yaz.contacts.ui.component.PageGutter
 import com.yaz.contacts.ui.icon.AppIcons
 import com.yaz.contacts.ui.theme.AlertRed
 import com.yaz.contacts.ui.theme.StarGold
@@ -233,7 +234,7 @@ fun BoxScope.UndoPill(state: UndoState, bottom: androidx.compose.ui.unit.Dp = 24
         visible = shown != null,
         enter = slideInVertically(MaterialTheme.motionScheme.defaultSpatialSpec()) { it } + fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()),
         exit = slideOutVertically(MaterialTheme.motionScheme.fastSpatialSpec()) { it } + fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()),
-        modifier = Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.navigationBars).padding(bottom = bottom, start = 16.dp, end = 16.dp)
+        modifier = Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.navigationBars).padding(bottom = bottom, start = PageGutter, end = PageGutter)
     ) {
         var last by remember { mutableStateOf<UndoState.Undo?>(null) }
         shown?.let { last = it }

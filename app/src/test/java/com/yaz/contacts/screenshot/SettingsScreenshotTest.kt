@@ -53,6 +53,17 @@ class SettingsScreenshotTest : ScreenshotBase() {
     @Test
     fun about() = screen("settings_about", open = "About")
 
+    // "Contacts to show" open over the page, the accounts then "Only with a number" (requests.md point 10), the
+    // dialog's window drawn too as ScreenshotBase's `window` takes it; a dialog opened by a tap, as Frontr's
+    // SettingsScreenshotTest opens its sections
+    // https://github.com/213YaZ786/Frontr/blob/main/app/src/test/java/com/frontr/app/screenshot/SettingsScreenshotTest.kt
+    @Test
+    fun shown() = capture("settings_shown", interact = {
+        tap("Contacts")
+        compose.waitForIdle()
+        tap("Contacts to show")
+    }, window = true) { SettingsScreen(onBack = {}) }
+
     // The first section at 200 % and on a 360 dp phone.
     @Test
     fun contactsEdge() = captureEdge("settings_contacts", interact = { tap("Contacts") }) { SettingsScreen(onBack = {}) }

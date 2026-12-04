@@ -93,6 +93,7 @@ import com.yaz.contacts.feature.common.ActionTile
 import com.yaz.contacts.feature.common.EvenRows
 import com.yaz.contacts.ui.component.ZoneSurface
 import com.yaz.contacts.ui.component.rememberHaptics
+import com.yaz.contacts.ui.component.PageGutter
 import com.yaz.contacts.ui.icon.AppIcons
 import com.yaz.contacts.ui.theme.AlertRed
 import com.yaz.contacts.ui.theme.AnswerGreen
@@ -190,7 +191,7 @@ fun ContactScreen(id: Long, onBack: () -> Unit, onEdit: (Long) -> Unit, onDelete
                 HeroGlow(d.photo ?: d.thumbnail, 380.dp, color = d.look.color.takeIf { it != 0 }?.let { Color(it) })
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.fillMaxSize().verticalScroll(pageScroll).padding(horizontal = 16.dp)
+                    modifier = Modifier.fillMaxSize().verticalScroll(pageScroll).padding(horizontal = PageGutter)
                 ) {
                     Spacer(Modifier.height(padding.calculateTopPadding() + 8.dp))
                     Header(d)

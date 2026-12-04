@@ -44,6 +44,7 @@ import com.yaz.contacts.ui.component.PillMenuState
 import com.yaz.contacts.ui.component.ZoneSurface
 import com.yaz.contacts.ui.component.rememberPillMenu
 import com.yaz.contacts.ui.component.rememberHaptics
+import com.yaz.contacts.ui.component.PageGutter
 import com.yaz.contacts.ui.icon.AppIcons
 import com.yaz.contacts.ui.theme.AnswerGreen
 
@@ -69,7 +70,7 @@ fun ForYouPage(
     LazyColumn(
         state = state,
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding() + 4.dp, bottom = padding.calculateBottomPadding()),
+        contentPadding = PaddingValues(start = PageGutter, end = PageGutter, top = padding.calculateTopPadding() + 4.dp, bottom = padding.calculateBottomPadding()),
         verticalArrangement = Arrangement.spacedBy(10.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
@@ -122,7 +123,7 @@ fun FavoriteCards(favorites: List<Contact>, padding: PaddingValues, onOpen: (Lon
     LazyColumn(
         state = state,
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding() + 8.dp, bottom = padding.calculateBottomPadding()),
+        contentPadding = PaddingValues(start = PageGutter, end = PageGutter, top = padding.calculateTopPadding() + 8.dp, bottom = padding.calculateBottomPadding()),
         verticalArrangement = Arrangement.spacedBy(12.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {

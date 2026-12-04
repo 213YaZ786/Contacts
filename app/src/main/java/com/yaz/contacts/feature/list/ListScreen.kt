@@ -63,6 +63,7 @@ import com.yaz.contacts.ui.component.PillMotion
 import com.yaz.contacts.ui.component.SearchPill
 import com.yaz.contacts.ui.component.rememberHaptics
 import com.yaz.contacts.ui.component.rememberPillMenu
+import com.yaz.contacts.ui.component.PageGutter
 import com.yaz.contacts.ui.icon.AppIcons
 import com.yaz.contacts.ui.theme.AlertRed
 import com.yaz.contacts.ui.theme.AnswerGreen
@@ -216,7 +217,7 @@ fun ListScreen(
                     val chosen = people.filter { it.id in selected }
                     val density = androidx.compose.ui.platform.LocalDensity.current
                     // Measured with the navigation bar under it, so the list ends above the actions at any font size.
-                    Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().onSizeChanged { selectRoom = with(density) { it.height.toDp() } }.windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.navigationBars).padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp), contentAlignment = Alignment.Center) {
+                    Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().onSizeChanged { selectRoom = with(density) { it.height.toDp() } }.windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.navigationBars).padding(start = PageGutter, end = PageGutter, top = 8.dp, bottom = 16.dp), contentAlignment = Alignment.Center) {
                         EvenRows(minSlot = 56.dp, modifier = Modifier.widthIn(max = 560.dp)) {
                             TextControl("${chosen.size}", true) { selectedIds = if (selected.size == shown.size) emptyList() else shown.map { it.id } }
                             IconControl(AppIcons.Share, "Share") { Reach.share(context, chosen.map { it.lookup }, "${chosen.size} contacts") }
@@ -258,7 +259,7 @@ fun ListScreen(
                 if (!selecting && canRead && people.isNotEmpty()) {
                     Row(
                         horizontalArrangement = Arrangement.Center,
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = PageGutter, vertical = 6.dp)
                     ) {
                         SearchPill(
                             query, { query = it },
@@ -452,7 +453,7 @@ private fun PeopleList(
         LazyColumn(
             state = list,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = if (rail) 40.dp else 16.dp, top = padding.calculateTopPadding() + 4.dp, bottom = padding.calculateBottomPadding()),
+            contentPadding = PaddingValues(start = PageGutter, end = if (rail) 40.dp else PageGutter, top = padding.calculateTopPadding() + 4.dp, bottom = padding.calculateBottomPadding()),
             verticalArrangement = Arrangement.spacedBy(8.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
@@ -703,7 +704,7 @@ private fun PrivateList(people: List<com.yaz.contacts.data.contacts.PrivateBook.
     }
     androidx.compose.foundation.lazy.LazyColumn(
         state = state,
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding() + 8.dp, bottom = padding.calculateBottomPadding() + 96.dp),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(start = PageGutter, end = PageGutter, top = padding.calculateTopPadding() + 8.dp, bottom = padding.calculateBottomPadding() + 96.dp),
         verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier.fillMaxSize()

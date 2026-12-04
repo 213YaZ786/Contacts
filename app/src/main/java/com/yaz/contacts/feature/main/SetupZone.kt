@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.yaz.contacts.ui.component.BoldButton
+import com.yaz.contacts.ui.component.PageGutter
 
 /** What Contacts needs before it can show and keep people. */
 internal enum class SetupStep(val title: String, val message: String, val action: String, val refuse: String) {
@@ -105,7 +106,8 @@ fun SetupZone(modifier: Modifier = Modifier) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(10.dp),
-        modifier = modifier.widthIn(max = 520.dp).fillMaxWidth().padding(horizontal = 16.dp).padding(horizontal = 24.dp, vertical = 22.dp)
+        // Laid on the page, so its words start at the page's one gutter.
+        modifier = modifier.widthIn(max = 520.dp).fillMaxWidth().padding(horizontal = PageGutter, vertical = 22.dp)
     ) {
         // Every title in the accent (the user, 2026-10-31), as Modules' SettingsSectionTitle.
         Text(step.title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary, textAlign = TextAlign.Center)
@@ -137,8 +139,8 @@ private fun nextStep(context: Context, skipRefused: Boolean): SetupStep? {
     val read = ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
     val write = ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_CONTACTS) == PackageManager.PERMISSION_GRANTED
     if ((!read || !write) && open(SetupStep.CONTACTS)) return SetupStep.CONTACTS
-    // Without it the updates download and wait unseen.
-    if (!context.getSystemService(android.app.NotificationManager::class.java).areNotificationsEnabled() && open(SetupStep.NOTIFICATIONS)) return SetupStep.NOTIFICATIONS
+    // Notifications serve the updates alone: asked by the guide's Updates tile and Settings, never by this card
+    // (requests.md point 10).
     return null
 }
 

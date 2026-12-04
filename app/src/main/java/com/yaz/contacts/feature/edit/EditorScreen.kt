@@ -93,6 +93,7 @@ import com.yaz.contacts.ui.component.LoadingMark
 import com.yaz.contacts.ui.component.ZoneAlertDialog
 import com.yaz.contacts.ui.component.ZoneSurface
 import com.yaz.contacts.ui.component.rememberHaptics
+import com.yaz.contacts.ui.component.PageGutter
 import com.yaz.contacts.ui.icon.AppIcons
 import com.yaz.contacts.ui.theme.AlertRed
 import java.time.Instant
@@ -212,7 +213,7 @@ fun EditorScreen(
         }
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.fillMaxSize().verticalScroll(pageScroll).imePadding().padding(horizontal = 16.dp)
+            modifier = Modifier.fillMaxSize().verticalScroll(pageScroll).imePadding().padding(horizontal = PageGutter)
         ) {
             Spacer(Modifier.height(padding.calculateTopPadding() + 8.dp))
             // The photo: tap to choose one, the Photo Picker asks no permission.

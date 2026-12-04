@@ -24,6 +24,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -36,8 +37,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.ProcessLifecycleOwner
 import com.yaz.contacts.BuildConfig
 import com.yaz.contacts.core.contacts.SortOrder
+import com.yaz.contacts.core.update.StoreLink
 import com.yaz.contacts.core.update.UpdateMode
 import com.yaz.contacts.core.update.Updates
 import com.yaz.contacts.data.contacts.ContactStore
@@ -77,10 +82,34 @@ private val ABOUT = SettingsSection("about", "About", AppIcons.Info)
 private val SECTIONS = listOf(CONTACTS, PRIVACY, APPEARANCE, ABOUT)
 
 /**
+ * A section's tiles: the switches first, then what opens something. About alone starts with what opens something, so
+ * that Guide stays its first tile ahead of the update source switch. Ported from Frontr's sectionTiles
+ * https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/settings/SettingsScreen.kt#sectionTiles
+ */
+private fun sectionTiles(
+    which: SettingsSection,
+    tiles: Map<SettingsSection, List<SettingsSwitchTile>>,
+    actions: Map<SettingsSection, List<SettingsActionTile>>
+): List<SettingsTile> =
+    if (which == ABOUT) actions[which].orEmpty() + tiles[which].orEmpty()
+    else tiles[which].orEmpty() + actions[which].orEmpty()
+
+/**
  * Settings as tiles, rebuilt on Modules' SettingsTiles the way SMS's SettingsScreen is (SettingsScreen.kt in
  * SMS, feature/settings; Quick Settings' tile, AOSP SystemUI QSTileViewImpl):
  * the title bare and pinned, every setting a tile with its value, a tap or a long press toggles or opens,
  * the sections side by side on a wide window and folded on a phone.
+ * One name per setting, the same on its tile and in its dialog (requests.md point 10). Updates as Frontr's
+ * SettingsScreen places them: the "Update by itself" tile is the logic of the update kit's UpdateSourceRow (Store
+ * present, read again when the app comes back), the Updates choice only while the app updates itself.
+ * https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/settings/SettingsScreen.kt#SettingsScreen
+ * not ported: UpdateSourceRow (the kit's ListItem row does not fit a grid of tiles: its logic lives in the "self" tile,
+ * as Frontr's), haptics.toggle in the self tile's onChange (the kit's SwitchTileView already gives the toggle's haptic),
+ * storageBytes, imageCacheBytes, offlineBytes, offlineCount, measureStorage, exporter, importer, notifier,
+ * notificationPermission, downloadNotificationPermission, askForDownloadNotifications, onNotifyChange, redditLinksOn,
+ * mutedStore, message (Frontr's media, storage, subreddits, notifications and links: Contacts has none of them),
+ * setup.leftText (no count on the guide's tile, the user 2026-11-08), tileId and SettingsTileDialogs (a tile's long
+ * press does its tap, no pane of text), dockRoom and dockPadding (Settings is no tab of a dock here).
  */
 @Composable
 fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = koinViewModel()) {
@@ -103,9 +132,26 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = koinViewMo
     val store: ContactStore = koinInject()
     val accounts = remember { store.accounts() }
     val canLock = remember { com.yaz.contacts.core.security.AppLock.possible(context) }
+    // Store can be installed while the app is away, so both are read again when the app comes back.
+    // https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/settings/SettingsScreen.kt#SettingsScreen
+    var present by remember { mutableStateOf(StoreLink.present(context)) }
+    var own by remember { mutableStateOf(StoreLink.selfUpdates(context)) }
+    DisposableEffect(Unit) {
+        val lifecycle = ProcessLifecycleOwner.get().lifecycle
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_START) {
+                present = StoreLink.present(context)
+                own = StoreLink.selfUpdates(context)
+            }
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
     val savedIn = (accounts.firstOrNull { it.key == settings.defaultAccount } ?: accounts.firstOrNull { it.type != null } ?: accounts.firstOrNull())
         ?.let(::accountLabel) ?: "This phone"
-    val shown = if (settings.shownAccounts.isEmpty()) "All accounts" else accounts.filter { it.key in settings.shownAccounts }.joinToString(", ") { accountLabel(it) }
+    // "Only with a number" is a choice of Contacts to show: one tile says both.
+    val shown = (if (settings.shownAccounts.isEmpty()) "All accounts" else accounts.filter { it.key in settings.shownAccounts }.joinToString(", ") { accountLabel(it) })
+        .let { if (settings.onlyWithNumbers) "$it, with a number" else it }
     val sortLabel = if (settings.sortOrder == SortOrder.FIRST_NAME) "First name" else "Last name"
     val lockAfter = when (settings.lockAfterSeconds) {
         0 -> "As soon as you leave"
@@ -120,11 +166,6 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = koinViewMo
                 id = "lastFirst", name = "Last name first", title = "Last name first", icon = AppIcons.Person,
                 summary = "Martin, Joëlle",
                 checked = settings.lastNameFirst, onChange = viewModel::setLastNameFirst
-            ),
-            SettingsSwitchTile(
-                id = "onlyNumbers", name = "With a number", title = "Only contacts with a number", icon = AppIcons.Call,
-                summary = "No one without a number",
-                checked = settings.onlyWithNumbers, onChange = viewModel::setOnlyWithNumbers
             )
         ),
         PRIVACY to listOf(
@@ -134,7 +175,7 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = koinViewMo
                 checked = settings.lock && canLock, enabled = canLock, onChange = viewModel::setLock
             ),
             SettingsSwitchTile(
-                id = "recents", name = "Hide in recents", title = "Hide in recent apps", icon = AppIcons.Hidden,
+                id = "recents", name = "Hide in recents", title = "Hide in recents", icon = AppIcons.Hidden,
                 summary = "Blank preview in recent apps",
                 checked = settings.hideInRecents, onChange = viewModel::setHideInRecents
             )
@@ -143,12 +184,33 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = koinViewMo
             SettingsSwitchTile(
                 id = "black", name = "Pure black", title = "Pure black", icon = AppIcons.Night,
                 summary = "Deeper blacks at night",
-                checked = settings.pureBlack, onChange = viewModel::setPureBlack
+                // Only at night: the Light theme hides it, as Frontr's appearanceTiles (a dependent setting hidden).
+                // https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/settings/SettingsScreen.kt#appearanceTiles
+                checked = settings.pureBlack, enabled = settings.themeMode != ThemeMode.LIGHT,
+                onChange = viewModel::setPureBlack
             ),
             SettingsSwitchTile(
                 id = "glass", name = "Glass effects", title = "Glass effects", icon = AppIcons.AutoAwesome,
                 summary = "Liquid glass panes",
                 checked = settings.glass, onChange = viewModel::setGlass
+            )
+        ),
+        ABOUT to listOf(
+            // Without Store the app always updates itself: the tile is not drawn (enabled false hides it, the kit's
+            // isVisible), the Updates choice below says how. Frontr's "self" tile:
+            // https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/settings/SettingsScreen.kt#SettingsScreen
+            SettingsSwitchTile(
+                id = "self", name = "Update by itself", title = "Update by itself", icon = AppIcons.Update,
+                summary = when {
+                    !present -> "Store is not installed"
+                    !own -> "Store updates this app"
+                    else -> "Turn off to let Store update Contacts"
+                },
+                checked = !present || own, enabled = present,
+                onChange = { on ->
+                    StoreLink.setSelfUpdates(context, on)
+                    own = on
+                }
             )
         )
     )
@@ -162,7 +224,7 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = koinViewMo
                 onClick = { dialog = OpenDialog.SORT }
             ),
             SettingsActionTile(
-                id = "savedIn", name = "Saved in", title = "New contacts saved in", icon = AppIcons.Account,
+                id = "savedIn", name = "Saved in", title = "Saved in", icon = AppIcons.Account,
                 value = savedIn, summary = savedIn,
                 onClick = { dialog = OpenDialog.ACCOUNT }
             ),
@@ -207,7 +269,7 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = koinViewMo
                 onClick = { dialog = OpenDialog.TEXT_SIZE }
             )
         ),
-        ABOUT to listOf(
+        ABOUT to listOfNotNull(
             // Dialer's Guide tile (https://github.com/213YaZ786/Dialer/blob/main/app/src/main/java/com/yaz/dialer/feature/settings/SettingsScreen.kt).
             // No count of steps left: each tile of the guide says its own state (Frontr, the user 2026-11-08).
             SettingsActionTile(
@@ -219,11 +281,12 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = koinViewMo
                     onBack()
                 }
             ),
-            SettingsActionTile(
+            // Only while the app updates itself (no Store, or "Update by itself" on): with Store it does nothing.
+            if (!present || own) SettingsActionTile(
                 id = "updates", name = "Updates", title = "Updates", icon = AppIcons.Update,
                 value = updatesLabel(settings.updates), summary = updatesLabel(settings.updates),
                 onClick = { dialog = OpenDialog.UPDATES }
-            ),
+            ) else null,
             SettingsActionTile(
                 id = "numbers", name = "Phone numbers", title = "Phone numbers", icon = AppIcons.ContactPhone,
                 value = "libphonenumber", summary = "libphonenumber, Apache License 2.0",
@@ -256,7 +319,7 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = koinViewMo
     // One section's page: its name, then its tiles: the switches first, then what opens something.
     val page: @Composable ColumnScope.(SettingsSection) -> Unit = { which ->
         SettingsSectionTitle(which.title)
-        val list: List<SettingsTile> = tiles[which].orEmpty() + actions[which].orEmpty()
+        val list: List<SettingsTile> = sectionTiles(which, tiles, actions)
         if (list.isNotEmpty()) SettingsTileGrid(list)
     }
 
@@ -297,7 +360,7 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = koinViewMo
                         SettingsHeaderSpacer(padding)
                         Spacer(Modifier.height(16.dp))
                         SettingsFoldedSections(SECTIONS, open = openSection, onOpen = { openId = it?.id.orEmpty() }) { which ->
-                            val list: List<SettingsTile> = tiles[which].orEmpty() + actions[which].orEmpty()
+                            val list: List<SettingsTile> = sectionTiles(which, tiles, actions)
                             if (list.isNotEmpty()) SettingsTileGrid(list)
                         }
                         Spacer(Modifier.height(24.dp))
@@ -347,7 +410,7 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = koinViewMo
             val dialogStore: ContactStore = koinInject()
             val dialogAccounts = remember { dialogStore.accounts() }
             ChoiceDialog(
-                title = "New contacts saved in",
+                title = "Saved in",
                 options = dialogAccounts.map { it.key to accountLabel(it) },
                 selected = settings.defaultAccount ?: (dialogAccounts.firstOrNull { it.type != null } ?: dialogAccounts.firstOrNull())?.key,
                 onPick = viewModel::setDefaultAccount,
@@ -386,13 +449,23 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = koinViewMo
                                 Text(accountLabel(a), modifier = Modifier.padding(start = 12.dp))
                             }
                         }
+                        // Who is shown also by what they have: the same row as an account's, after a gap.
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(top = 12.dp).fillMaxWidth().clip(ShapeDefaults.Large).clickable {
+                                viewModel.setOnlyWithNumbers(!settings.onlyWithNumbers)
+                            }.padding(vertical = 8.dp, horizontal = 4.dp)
+                        ) {
+                            GlassCheck(checked = settings.onlyWithNumbers, onCheckedChange = null)
+                            Text("Only with a number", modifier = Modifier.padding(start = 12.dp))
+                        }
                     }
                 },
                 confirmButton = { BoldButton(filled = true, onClick = { dialog = OpenDialog.NONE }) { Text("Done") } }
             )
         }
         OpenDialog.TRASH -> ChoiceDialog(
-            title = "Keep deleted contacts",
+            title = "Trash",
             options = listOf(7, 30, 90).map { it to "$it days" },
             selected = settings.trashDays,
             onPick = viewModel::setTrashDays,
@@ -413,8 +486,10 @@ private fun themeLabel(mode: ThemeMode): String = when (mode) {
     ThemeMode.DARK -> "Dark"
 }
 
+// The tile's value and the dialog's choices, Frontr's words: "Install" fits a tile.
+// https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/settings/SettingsScreen.kt#updatesLabel
 private fun updatesLabel(mode: UpdateMode): String = when (mode) {
     UpdateMode.OFF -> "Off"
     UpdateMode.NOTIFY -> "Notify me"
-    UpdateMode.INSTALL -> "Install automatically"
+    UpdateMode.INSTALL -> "Install"
 }

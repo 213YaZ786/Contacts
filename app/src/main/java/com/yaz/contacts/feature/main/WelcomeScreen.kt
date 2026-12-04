@@ -56,6 +56,7 @@ import com.yaz.contacts.ui.component.LoadingMark
 import com.yaz.contacts.ui.component.SetupTile
 import com.yaz.contacts.ui.component.SetupTileGrid
 import com.yaz.contacts.ui.component.StartCookie
+import com.yaz.contacts.ui.component.PageGutter
 import com.yaz.contacts.ui.icon.AppIcons
 
 /**
@@ -183,7 +184,7 @@ internal fun WelcomeContent(tiles: List<SetupTile>, reopened: Boolean, onStart: 
                     style = MaterialTheme.typography.headlineMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                     textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(horizontal = 16.dp)
+                    modifier = Modifier.padding(horizontal = PageGutter)
                 )
                 Spacer(Modifier.height(24.dp))
                 SetupTileGrid(steps)

@@ -21,6 +21,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import com.yaz.contacts.ui.component.PageGutter
 
 /**
  * A page's own buttons at the bottom of the window, within the thumb's reach: the editor's and the pickers' Cancel and
@@ -64,7 +65,7 @@ fun PageButtons(
                     if (room == null) Modifier
                     else Modifier.onSizeChanged { size -> room.value = with(density) { size.height.toDp() } }
                 )
-                .padding(horizontal = 16.dp, vertical = 16.dp)
+                .padding(horizontal = PageGutter, vertical = 16.dp)
         ) {
             CompositionLocalProvider(
                 LocalLayoutDirection provides originalLayoutDirection,

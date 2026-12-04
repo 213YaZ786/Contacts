@@ -26,6 +26,8 @@ A contacts app for Android. No account, no tracking, no ads.
 - Share a contact as a card, or several at once.
 - Choose several people to share, merge, label, message or delete them
   together; people saved twice found and merged.
+- A long press on a person, a favourite or a number gives its actions:
+  call, message, copy, set as default.
 - Labels, with a message or an email to everyone in them.
 - Deleted contacts kept 30 days in an encrypted trash, back in one tap;
   changes taken back to an earlier day.

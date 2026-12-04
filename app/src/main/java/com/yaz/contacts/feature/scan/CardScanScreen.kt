@@ -61,6 +61,7 @@ import com.yaz.contacts.ui.component.FloatingFrame
 import com.yaz.contacts.ui.component.FloatingTop
 import com.yaz.contacts.ui.component.LoadingMark
 import com.yaz.contacts.ui.component.rememberHaptics
+import com.yaz.contacts.ui.component.PageGutter
 import com.yaz.contacts.ui.icon.AppIcons
 import kotlinx.coroutines.launch
 
@@ -150,7 +151,7 @@ fun CardScanScreen(onBack: () -> Unit, onDetails: (Details) -> Unit) {
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp).widthIn(max = 520.dp).fillMaxWidth()
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = PageGutter, vertical = 16.dp).widthIn(max = 520.dp).fillMaxWidth()
                 ) {
                     // The hint does nothing, so it is plain text on the picture, no pane; a soft shadow
                     // to read on any picture (https://developer.android.com/develop/ui/compose/text/style-text#add-shadow).

@@ -56,6 +56,7 @@ import com.yaz.contacts.ui.component.PersonActionSpec
 import com.yaz.contacts.ui.component.PersonHeader
 import com.yaz.contacts.ui.component.ZoneAlertDialog
 import com.yaz.contacts.ui.component.rememberHaptics
+import com.yaz.contacts.ui.component.PageGutter
 import com.yaz.contacts.ui.icon.AppIcons
 import com.yaz.contacts.ui.theme.AlertRed
 import kotlinx.coroutines.launch
@@ -101,7 +102,7 @@ fun PrivateScreen(
         }
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.fillMaxSize().verticalScroll(pageScroll).padding(horizontal = 16.dp)
+            modifier = Modifier.fillMaxSize().verticalScroll(pageScroll).padding(horizontal = PageGutter)
         ) {
             Spacer(Modifier.height(padding.calculateTopPadding() + 8.dp))
             val numbers = d.phones.map { it.value }

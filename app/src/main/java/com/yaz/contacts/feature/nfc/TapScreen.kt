@@ -68,6 +68,7 @@ import com.yaz.contacts.ui.component.QuietButton
 import com.yaz.contacts.ui.component.FloatingFrame
 import com.yaz.contacts.ui.component.FloatingTop
 import com.yaz.contacts.ui.component.rememberHaptics
+import com.yaz.contacts.ui.component.PageGutter
 import com.yaz.contacts.ui.icon.AppIcons
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -280,7 +281,7 @@ fun TapScreen(give: Boolean, own: Boolean = true, me: Details?, mePhoto: ImageBi
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(16.dp),
-                modifier = Modifier.fillMaxSize().padding(top = padding.calculateTopPadding(), start = 16.dp, end = 16.dp)
+                modifier = Modifier.fillMaxSize().padding(top = padding.calculateTopPadding(), start = PageGutter, end = PageGutter)
             ) {
                 Spacer(Modifier.height(8.dp))
                 val ratio = 9f / 19.5f
@@ -461,7 +462,7 @@ private fun NfcSwitchStep(turnOn: Boolean, done: Boolean, title: String, action:
     val tick = remember { Animatable(0f) }
     val tickSpec = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
     LaunchedEffect(done) { if (done) tick.animateTo(1f, tickSpec) else tick.snapTo(0f) }
-    Column(modifier.padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+    Column(modifier.padding(horizontal = PageGutter), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         Box(Modifier.width(200.dp).aspectRatio(1.6f), contentAlignment = Alignment.Center) {
             Canvas(Modifier.fillMaxSize()) {
                 val w = size.width * 0.62f
