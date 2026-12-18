@@ -14,6 +14,8 @@ import java.io.FileOutputStream
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.security.SecureRandom
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -87,14 +89,17 @@ class PrivateBook private constructor(context: Context) {
      */
     suspend fun hide(context: Context, d: Details, writer: ContactWriter): Person? {
         val photo = d.photo?.let { SafeImages.decode(context, Uri.parse(it), 720) }?.let { bitmap ->
-            ByteArrayOutputStream().use { out ->
-                bitmap.compress(Bitmap.CompressFormat.JPEG, 85, out)
-                Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
+            // Bitmap.compress is @WorkerThread: off the main thread, as put and remove below.
+            withContext(Dispatchers.IO) {
+                ByteArrayOutputStream().use { out ->
+                    bitmap.compress(Bitmap.CompressFormat.JPEG, 85, out)
+                    Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
+                }
             }
         }
-        val person = runCatching { put(d, photo) }.getOrNull() ?: return null
+        val person = withContext(Dispatchers.IO) { runCatching { put(d, photo) }.getOrNull() } ?: return null
         if (writer.delete(listOf(d.id)) > 0) return person
-        remove(person.id)
+        withContext(Dispatchers.IO) { remove(person.id) }
         return null
     }
 
@@ -104,7 +109,7 @@ class PrivateBook private constructor(context: Context) {
         val account = accounts.firstOrNull { it.key == defaultAccount } ?: accounts.firstOrNull()
         val bitmap = person.photo?.let { runCatching { Base64.decode(it, Base64.NO_WRAP) }.getOrNull() }?.let { SafeImages.decode(context, it, 720) }
         val saved = writer.save(null, Snapshot.fresh(person.details), account, bitmap) ?: return null
-        remove(person.id)
+        withContext(Dispatchers.IO) { remove(person.id) }
         return saved.contactId
     }
 

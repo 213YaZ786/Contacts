@@ -30,7 +30,7 @@ class MainActivity : ComponentActivity() {
         setContent { AppSurface { Locked { ContactsApp(Routes.LIST, then = asked) } } }
         hideWhenAsked(this, settings)
         // The icon's own shortcuts (a long press on it): new contact, scan.
-        com.yaz.contacts.core.handoff.Shortcuts.publish(this)
+        lifecycleScope.launch { com.yaz.contacts.core.handoff.Shortcuts.publish(this@MainActivity) }
     }
 
     /** What a shortcut on the app's icon asked for, opened over the list. */

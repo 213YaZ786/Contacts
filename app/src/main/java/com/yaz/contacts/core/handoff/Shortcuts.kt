@@ -17,6 +17,8 @@ import com.yaz.contacts.MainActivity
 import com.yaz.contacts.core.contacts.Details
 import com.yaz.contacts.core.security.SafeImages
 import kotlin.math.max
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * A person on the home screen, and the app's own shortcuts on its icon
@@ -43,13 +45,13 @@ object Shortcuts {
             .setIcon(icon)
             .setIntent(open)
             .build()
-        return runCatching { manager.requestPinShortcut(info, null) }.getOrDefault(false)
+        return withContext(Dispatchers.IO) { runCatching { manager.requestPinShortcut(info, null) }.getOrDefault(false) }
     }
 
     /** The app's icon shortcuts, set when the app opens (once is enough, they stay). */
-    fun publish(context: Context) {
-        val manager = context.getSystemService(ShortcutManager::class.java) ?: return
-        if (manager.dynamicShortcuts.size >= 2) return
+    suspend fun publish(context: Context) = withContext(Dispatchers.IO) {
+        val manager = context.getSystemService(ShortcutManager::class.java) ?: return@withContext
+        if (manager.dynamicShortcuts.size >= 2) return@withContext
         fun shortcut(id: String, label: String, action: String, glyph: Int) = ShortcutInfo.Builder(context, id)
             .setShortLabel(label)
             .setIcon(Icon.createWithResource(context, glyph))

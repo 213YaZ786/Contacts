@@ -368,7 +368,8 @@ private fun Stage(me: Details?, mePhoto: ImageBitmap?, receiving: Boolean, touch
         is Touch.Got -> touch.look.color.takeIf { it != 0 }?.let { Color(it) } ?: accent
         else -> me?.look?.color?.takeIf { it != 0 }?.let { Color(it) } ?: accent
     }
-    BoxWithConstraints(modifier) {
+    // A Box: the scope's sizes are never read here (https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/foundation/foundation-lint/src/main/java/androidx/compose/foundation/lint/BoxWithConstraintsDetector.kt#UnusedBoxWithConstraintsScope).
+    Box(modifier) {
         // The card: Material 3's extra large corner, 28 dp (ShapeDefaults,
         // https://developer.android.com/reference/kotlin/androidx/compose/material3/ShapeDefaults).
         val shape = ShapeDefaults.ExtraLarge
