@@ -23,6 +23,7 @@ import com.yaz.contacts.feature.list.ListScreen
 import com.yaz.contacts.feature.settings.SettingsScreen
 import com.yaz.contacts.feature.tidy.LabelScreen
 import com.yaz.contacts.navigation.ReadableScroll
+import com.yaz.contacts.ui.checkScreen
 import com.yaz.contacts.ui.glass.LocalGlass
 import com.yaz.contacts.ui.glass.glassGround
 import com.yaz.contacts.ui.glass.rememberGlassLook
@@ -105,7 +106,9 @@ class FirstFrameTest : ScreenshotBase() {
 
     private fun check(name: String, header: List<SemanticsMatcher>, pages: Map<Int, List<SemanticsMatcher>>) {
         assertClear("first frame", header, pages)
-        compose.onRoot().captureRoboImage("src/test/screenshots/${name}_first_frame.png")
+        val path = "src/test/screenshots/${name}_first_frame.png"
+        compose.onRoot().captureRoboImage(path)
+        checkScreen(path)
         compose.mainClock.advanceTimeBy(500L)
         assertClear("settled", header, pages)
         compose.mainClock.autoAdvance = true

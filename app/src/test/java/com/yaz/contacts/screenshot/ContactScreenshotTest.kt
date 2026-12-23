@@ -2,7 +2,9 @@ package com.yaz.contacts.screenshot
 
 import android.Manifest
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.yaz.contacts.core.contacts.Look
 import com.yaz.contacts.feature.contact.ContactScreen
+import com.yaz.contacts.feature.contact.MonogramDialog
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -64,5 +66,20 @@ class ContactScreenshotTest : ScreenshotBase() {
     @Test
     fun longWordEdge() = captureEdge("contact_long_word") {
         ContactScreen(id = 13, onBack = {}, onEdit = {}, onDeleted = {}, shown = People.longWordDetails)
+    }
+
+    // Their colour and monogram, the dialog's own window, then at 200 % and 360 dp, as Frontr's
+    // DialogLinesScreenshotTest takes its folder's dialog:
+    // https://github.com/213YaZ786/Frontr/blob/main/app/src/test/java/com/frontr/app/screenshot/DialogLinesScreenshotTest.kt#deleteFolder
+    // not ported: deleteFolderPlain, deleteFolderEdge's onPhone and drawn (in app/src/test/java/com/yaz/contacts/screenshot/ScreenshotBase.kt#captureEdge)
+    // The clock held, a dialog's text fields never resting.
+    @Test
+    fun monogram() = capture("contact_monogram", window = true, held = true) {
+        MonogramDialog(People.longDetails.display, Look(), onDismiss = {}, onPick = {})
+    }
+
+    @Test
+    fun monogramEdge() = captureEdge("contact_monogram", window = true, held = true) {
+        MonogramDialog(People.longDetails.display, Look(), onDismiss = {}, onPick = {})
     }
 }

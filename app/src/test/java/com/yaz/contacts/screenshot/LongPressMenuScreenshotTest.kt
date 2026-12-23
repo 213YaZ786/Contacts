@@ -30,6 +30,7 @@ import com.yaz.contacts.core.dial.Numbers
 import com.yaz.contacts.feature.contact.ContactScreen
 import com.yaz.contacts.feature.list.ListScreen
 import com.yaz.contacts.navigation.ReadableScroll
+import com.yaz.contacts.ui.checkScreen
 import com.yaz.contacts.ui.glass.LocalGlass
 import com.yaz.contacts.ui.glass.glassGround
 import com.yaz.contacts.ui.glass.rememberGlassLook
@@ -132,7 +133,9 @@ class LongPressMenuScreenshotTest : ScreenshotBase() {
                 compose.waitForIdle()
                 interact()
                 compose.waitForIdle()
-                captureScreenRoboImage("src/test/screenshots/${name}_$suffix.png", roborazziOptions = overDock)
+                val path = "src/test/screenshots/${name}_$suffix.png"
+                captureScreenRoboImage(path, roborazziOptions = overDock)
+                checkScreen(path)
             }
         } finally {
             RuntimeEnvironment.setQualifiers(savedQualifiers)

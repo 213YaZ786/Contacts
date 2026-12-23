@@ -121,9 +121,11 @@ fun PersonLine(
                         Icon(AppIcons.Star, contentDescription = "Favorite", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 2.dp).size(16.dp))
                     }
                 }
-                // A company or an address is never cut either: it wraps under the name.
+                // A company or an address is never cut either: it wraps under the name. Chosen, it takes the line's
+                // content colour, which ZoneSurface works out against its accent wash; onSurfaceVariant is made for
+                // the plain ground and falls under 4.5 on the wash at night.
                 subtitle?.let {
-                    WrappedName(it, MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    WrappedName(it, MaterialTheme.typography.bodyMedium, color = if (selected) androidx.compose.ui.graphics.Color.Unspecified else MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             trailing?.invoke()

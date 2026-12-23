@@ -20,6 +20,7 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import com.yaz.contacts.di.appModule
 import com.yaz.contacts.navigation.ReadableScroll
+import com.yaz.contacts.ui.checkScreen
 import com.yaz.contacts.ui.glass.LocalGlass
 import com.yaz.contacts.ui.glass.glassGround
 import com.yaz.contacts.ui.glass.rememberGlassLook
@@ -51,8 +52,8 @@ const val FIXED_NOW = 1_796_299_200_000L
  * the settings store and the activity's bars, so it is rebuilt here from the same calls.
  * not ported: captureMultiTheme and generateDescription (Now in Android's dynamic colour and Android theme pairs;
  * Contacts draws the dynamic scheme only, as AppSurface), DefaultTestDevices' foldable (none of the suite's variants), and
- * captureForDevice's checkRoboAccessibility (the roborazzi-accessibility-check library is in no sister's build nor in
- * the shared catalogue, so the checks wait for the catalogue to carry it).
+ * captureForDevice's checkRoboAccessibility, accessibilitySuppressions and viewImage files
+ * (in app/src/test/java/com/yaz/contacts/ui/ScreenChecks.kt#checkScreen)
  */
 // The clock, as Frontr's: Robolectric's ShadowSystem#currentTimeMillis answers SystemClock's time in the classes it
 // instruments (com.yaz.contacts here), and SystemClock.setCurrentTimeMillis moves the paused looper's clock.
@@ -128,7 +129,10 @@ abstract class ScreenshotBase {
     }
 
     // As captureForDevice: the qualifiers first, then the content set on the activity again; [interact] taps what the
-    // picture should show opened, once the screen has settled.
+    // picture should show opened, once the screen has settled. The screen of each picture is then checked
+    // (checkScreen, ui/ScreenChecks.kt), a finding failing the test once its picture is taken, as captureForDevice
+    // rethrows the accessibility exception once the screenshot has passed.
+    // https://raw.githubusercontent.com/android/nowinandroid/main/core/screenshot-testing/src/main/kotlin/com/google/samples/apps/nowinandroid/core/testing/util/ScreenshotHelper.kt#captureForDevice
     // [window] takes the picture with Roborazzi's captureScreenRoboImage, which draws a dialog's window too.
     // [plain] draws the phone only, as `<name>_plain_phone_*`.
     // [held] stops the test clock for a page whose mark or field never rests (an infinite animation keeps
@@ -159,6 +163,7 @@ abstract class ScreenshotBase {
                 } else {
                     compose.onRoot().captureRoboImage(path, roborazziOptions = options)
                 }
+                checkScreen(path)
             }
         }
     }
@@ -195,6 +200,7 @@ abstract class ScreenshotBase {
                 } else {
                     compose.onRoot().captureRoboImage(path, roborazziOptions = options)
                 }
+                checkScreen(path)
             }
         } finally {
             RuntimeEnvironment.setQualifiers(savedQualifiers)
@@ -222,6 +228,7 @@ abstract class ScreenshotBase {
                 settle(false)
                 val path = "src/test/screenshots/${name}_short_${if (night) "dark" else "light"}.png"
                 compose.onRoot().captureRoboImage(path, roborazziOptions = options)
+                checkScreen(path)
             }
         } finally {
             RuntimeEnvironment.setQualifiers(savedQualifiers)

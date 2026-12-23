@@ -28,6 +28,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -50,6 +54,7 @@ import com.yaz.contacts.feature.common.ListHeading
 import com.yaz.contacts.feature.common.PersonLine
 import com.yaz.contacts.feature.contact.InfoRow
 import com.yaz.contacts.feature.contact.InfoZone
+import com.yaz.contacts.feature.contact.MonogramDialog
 import com.yaz.contacts.feature.contact.PERSON_COLOURS
 import com.yaz.contacts.feature.contact.Poster
 import com.yaz.contacts.feature.contact.PosterScreen
@@ -213,6 +218,23 @@ class MaterialSizesTest : ScreenshotBase() {
         settle()
         val drawn = yellow.captureToImage()
         assertEquals(Color.Black, drawn.toPixelMap()[drawn.width / 2, drawn.height / 2])
+    }
+
+    // The monogram dialog's swatches in a narrow phone's dialog, each at least the minimum touch target:
+    // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/androidDeviceTest/kotlin/androidx/compose/material3/InteractiveComponentSizeTest.kt#minimumInteractiveComponentSize_applyWhenSmallerThanMinSize
+    // not ported: createComposeRule, testTag, onNodeWithTag (in app/src/test/java/com/yaz/contacts/screenshot/MaterialSizesTest.kt#show)
+    @Test
+    @Config(qualifiers = "w360dp-h760dp-xhdpi")
+    fun theMonogramColoursTake48Dp() {
+        var minTouchTargetSize: DpSize = DpSize.Unspecified
+        show {
+            minTouchTargetSize = LocalViewConfiguration.current.minimumTouchTargetSize
+            MonogramDialog("Marie Martin", Look(), onDismiss = {}, onPick = {})
+        }
+        val swatches = compose.onAllNodes(hasContentDescription("Colour") or hasContentDescription("Wallpaper colour"))
+        repeat(PERSON_COLOURS.size) {
+            swatches[it].assertWidthIsAtLeast(minTouchTargetSize.width).assertHeightIsAtLeast(minTouchTargetSize.height)
+        }
     }
 
     @Test

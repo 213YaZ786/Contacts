@@ -115,7 +115,7 @@ fun ChooseScreen(
             FloatingTop(title = what?.let { "Add $it" } ?: "Add to contacts")
             Box(Modifier.fillMaxWidth().padding(top = 4.dp), contentAlignment = Alignment.TopCenter) { SetupZone() }
             Row(horizontalArrangement = Arrangement.Center, modifier = Modifier.fillMaxWidth().padding(horizontal = PageGutter, vertical = 6.dp)) {
-                SearchPill(query, { query = it }, hint = "Find someone already saved", modifier = Modifier.widthIn(max = 560.dp).weight(1f, fill = false).fillMaxWidth(), floating = true)
+                SearchPill(query, { query = it }, hint = "Find someone", modifier = Modifier.widthIn(max = 560.dp).weight(1f, fill = false).fillMaxWidth(), floating = true)
             }
         }
     ) { padding ->

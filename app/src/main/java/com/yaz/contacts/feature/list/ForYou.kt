@@ -30,6 +30,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.Hyphens
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -132,7 +134,9 @@ fun FavoriteCards(favorites: List<Contact>, padding: PaddingValues, onOpen: (Lon
           // kit's rememberGroupLabelSize over the two names). Measured out here, since the row below asks its cards
           // for their intrinsic height, which a BoxWithConstraints inside them cannot answer.
           androidx.compose.foundation.layout.BoxWithConstraints(Modifier.widthIn(max = 640.dp).fillMaxWidth()) {
-            val nameStyle = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold)
+            // Hyphens.Auto with LineBreak.Simple, as the kit's WholeText: Android breaks after a hyphen only then, so
+            // "Marie-Christine" is never cut inside a word on a narrow card.
+            val nameStyle = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold, lineBreak = LineBreak.Simple, hyphens = Hyphens.Auto)
             val nameSize = com.yaz.contacts.ui.component.rememberGroupLabelSize(row.map { it.name }, nameStyle, (maxWidth - 12.dp) / 2 - 20.dp)
             // The two of a row as tall as each other, the actions on one line.
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Max)) {

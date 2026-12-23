@@ -241,7 +241,9 @@ fun Poster(name: String, photo: ImageBitmap?, look: Look, modifier: Modifier, on
     val pop = remember { Animatable(0.94f) }
     val popSpec = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
     LaunchedEffect(Unit) { pop.animateTo(1f, popSpec) }
-    val tone = if (look.color != 0) Color(look.color) else MaterialTheme.colorScheme.primary
+    // With no colour chosen, Material's fixed dark shade of the primary, the same day and night: the words are white,
+    // and the night's primary is a light tone they cannot be read on.
+    val tone = if (look.color != 0) Color(look.color) else MaterialTheme.colorScheme.onPrimaryFixedVariant
     // The gesture reads the framing as it is now, not as it was when the finger came down.
     val current by androidx.compose.runtime.rememberUpdatedState(look)
     val frame by androidx.compose.runtime.rememberUpdatedState(onFrame)

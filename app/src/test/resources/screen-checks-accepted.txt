@@ -1,0 +1,10 @@
+# Accepted findings of the screen checks (ui/ScreenChecks.kt): rule | picture prefix | element prefix | reason
+
+# The contact page's name is drawn by the kit's PersonHeader (WholeText), which shrinks it to fit; the layout the check
+# reads back keeps the unshrunk size. The pictures show the name whole, and hyphenated with its hyphen at 200 %.
+cut | contact_long_word | Wolfeschlegel | false: whole in the picture, shrunk by the kit's WholeText
+word | contact_long_word_edge | Wolfeschlegel | false: broken with a drawn hyphen, by the kit's WholeText
+
+# The person's colours, poster and dialog: each swatch is the colour itself, with no sign on it to read.
+contrast | poster | Colour | a colour sample: the colour is what is shown and chosen
+contrast | contact_monogram | Colour | a colour sample: the colour is what is shown and chosen

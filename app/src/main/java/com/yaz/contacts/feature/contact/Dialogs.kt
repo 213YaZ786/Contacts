@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ShapeDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.minimumInteractiveComponentSize
 import com.yaz.contacts.ui.component.BoldButton
 import com.yaz.contacts.ui.component.GlassRadio
 import com.yaz.contacts.ui.component.QuietButton
@@ -160,7 +161,8 @@ fun MonogramDialog(name: String, current: Look, onDismiss: () -> Unit, onPick: (
         text = {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.verticalScroll(rememberScrollState())) {
                 ContactAvatar(name, null, 88.dp, look = look.forAvatar())
-                EvenRows(minSlot = 36.dp, gap = 8.dp) {
+                // Each colour a 48 dp target, as PosterScreen's swatches.
+                EvenRows(minSlot = 48.dp, gap = 4.dp) {
                     PERSON_COLOURS.forEach { c ->
                         val colour = if (c == 0) accent else Color(c)
                         val chosen = c == look.color
@@ -174,6 +176,8 @@ fun MonogramDialog(name: String, current: Look, onDismiss: () -> Unit, onPick: (
                                     look = look.copy(color = c)
                                 }
                                 .semantics { contentDescription = if (c == 0) "Wallpaper colour" else "Colour" }
+                                // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/InteractiveComponentSize.kt#minimumInteractiveComponentSize
+                                .minimumInteractiveComponentSize()
                         ) {
                             Canvas(Modifier.fillMaxWidth().aspectRatio(1f)) {
                                 drawCircle(colour, radius = size.minDimension / 2 - (if (chosen) 5.dp.toPx() else 2.dp.toPx()))
