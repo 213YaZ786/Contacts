@@ -17,6 +17,9 @@
     <uses-permission android:name="com.yaz.dialer.debug.permission.PEOPLE" />
     <uses-permission android:name="com.yaz.sms.permission.PEOPLE" />
     <uses-permission android:name="com.yaz.sms.debug.permission.PEOPLE" />
+    <!-- Which numbers have SMS's encrypted chat, and an encrypted call asked of it: apps signed with the same key only. -->
+    <uses-permission android:name="com.yaz.sms.permission.CHAT" />
+    <uses-permission android:name="com.yaz.sms.debug.permission.CHAT" />
 
     <!-- Only apps signed with the user's own key (Dialer, SMS) may ask the name of a private number. -->
     <permission
@@ -92,6 +95,12 @@
         <provider android:authorities="com.yaz.dialer.people" />
         <provider android:authorities="com.yaz.dialer.debug.people" />
         <provider android:authorities="com.yaz.sms.debug.invite" />
+        <provider android:authorities="com.yaz.sms.chat" />
+        <provider android:authorities="com.yaz.sms.debug.chat" />
+        <intent>
+            <action android:name="com.yaz.sms.action.ENCRYPTED_CALL" />
+            <data android:scheme="smsto" />
+        </intent>
         <intent>
             <action android:name="com.yaz.sms.action.SHOW_KEYS" />
             <data android:scheme="smsto" />

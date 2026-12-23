@@ -1,6 +1,7 @@
 package com.yaz.contacts.feature.contact
 
 import android.app.Activity
+import android.content.Context
 import android.content.Intent
 import android.media.RingtoneManager
 import android.net.Uri
@@ -47,6 +48,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.State
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -69,6 +74,8 @@ import com.yaz.contacts.core.contacts.Dates
 import com.yaz.contacts.core.contacts.Details
 import com.yaz.contacts.core.contacts.Field
 import com.yaz.contacts.core.dial.Numbers
+import com.yaz.contacts.core.dial.Sisters
+import com.yaz.contacts.core.handoff.ChatDoor
 import com.yaz.contacts.core.handoff.Reach
 import com.yaz.contacts.data.contacts.ContactStore
 import com.yaz.contacts.data.contacts.ContactWriter
@@ -194,10 +201,12 @@ fun ContactScreen(id: Long, onBack: () -> Unit, onEdit: (Long) -> Unit, onDelete
                 ) {
                     Spacer(Modifier.height(padding.calculateTopPadding() + 8.dp))
                     Header(d)
-                    Verified(d)
+                    // Which of their numbers have SMS's chat; nothing is asked for one's own card.
+                    val reachable by reachableNumbersAsStateWithLifecycle(if (android.provider.ContactsContract.isProfileId(d.id)) emptyList() else d.phones.map { it.value })
+                    Verified(reachable)
                     SharedCard(d)
                     Spacer(Modifier.height(20.dp))
-                    Actions(d, onQr = { showQr = true }, onScan = onScan, onTap = onTap, onGive = { onGive(d.id) }, onEdit = { onEdit(id) })
+                    Actions(d, reachable, onQr = { showQr = true }, onScan = onScan, onTap = onTap, onGive = { onGive(d.id) }, onEdit = { onEdit(id) })
                     Spacer(Modifier.height(16.dp))
                     // Set default and Clear default from a field's menu, as AOSP's ContactSaveService runs setSuperPrimary
                     // (IS_SUPER_PRIMARY and IS_PRIMARY to 1, the others of its kind left to the provider, here set to 0)
@@ -399,16 +408,139 @@ private fun ContactLines(d: Details) {
     if (work.isNotBlank()) Text(work, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Start)
 }
 
-/** Their chat key was checked face to face in the messaging app. */
+/**
+ * The numbers of [numbers] that have SMS's encrypted chat (ChatDoor), asked off the main thread and again each time the
+ * page resumes, never on a timer: AndroidX's collectAsStateWithLifecycle, its value read from the door each time the
+ * lifecycle reaches [minActiveState] instead of collected from a flow.
+ * https://raw.githubusercontent.com/androidx/androidx/androidx-main/lifecycle/lifecycle-runtime-compose/src/commonMain/kotlin/androidx/lifecycle/compose/FlowExt.kt#L178-L199
+ */
 @Composable
-private fun Verified(d: Details) {
+internal fun reachableNumbersAsStateWithLifecycle(
+    numbers: List<String>,
+    lifecycle: Lifecycle = LocalLifecycleOwner.current.lifecycle,
+    minActiveState: Lifecycle.State = Lifecycle.State.RESUMED
+): State<List<String>> {
+    val context = LocalContext.current
+    val state = remember { mutableStateOf(emptyList<String>()) }
+    LaunchedEffect(numbers, lifecycle, minActiveState) {
+        lifecycle.repeatOnLifecycle(minActiveState) {
+            val links = if (numbers.isEmpty()) null else ChatDoor.links(context, numbers)
+            state.value = numbers.filterIndexed { i, _ -> links?.getOrNull(i) == true }
+        }
+    }
+    return state
+}
+
+/**
+ * AOSP's PhoneNumberInteraction once the numbers are read: the same number twice counted once (Collapser.collapseList),
+ * a single one acted on at once, several asked first. Its shortcut to the default number is not taken: the pages ask.
+ * https://raw.githubusercontent.com/LineageOS/android_packages_apps_Dialer/lineage-23.0/java/com/android/dialer/interactions/PhoneNumberInteraction.java#L322-L331
+ */
+internal fun startInteraction(phoneList: List<String>, performAction: (String) -> Unit, showDisambiguationDialog: () -> Unit) {
+    val collapsed = phoneList.distinctBy { it.filter(Char::isDigit).takeLast(9) }
+    if (collapsed.size == 1) performAction(collapsed[0]) else if (collapsed.size > 1) showDisambiguationDialog()
+}
+
+/** SMS's activity that places an encrypted call, kept here as the model keeps TACHYON_CALL_ACTION. */
+private const val ENCRYPTED_CALL_ACTION = "com.yaz.sms.action.ENCRYPTED_CALL"
+
+/**
+ * The model's thirdIntent for a number another app reaches (dataItemToEntry's Tachyon branch): that app's action with the
+ * number as its data, "Do not set the intent is there are no resolves". Here the app is our own SMS alone (Sisters), and
+ * its video call is the same request with "video".
+ * https://raw.githubusercontent.com/LineageOS/android_packages_apps_Contacts/lineage-24.0/src/com/android/contacts/quickcontact/QuickContactActivity.java#L1806-L1818
+ * https://raw.githubusercontent.com/LineageOS/android_packages_apps_Contacts/lineage-24.0/src/com/android/contacts/quickcontact/QuickContactActivity.java#L1995-L2000
+ */
+internal fun encryptedCallIntent(context: Context, number: String, video: Boolean): Intent? {
+    val thirdIntent = Intent(ENCRYPTED_CALL_ACTION)
+    thirdIntent.setData(Uri.fromParts("smsto", number, null))
+    thirdIntent.putExtra("video", video)
+    return Sisters.explicit(context, thirdIntent)
+}
+
+/**
+ * "Encrypted call" and "Video call", appended to PersonActions' tiles for the [phoneList] that has the chat: the model's
+ * thirdIcon, thirdContentDescription and thirdIntent, none without an app that resolves it. The carrier's video call and
+ * the call with a note, its other third actions, are the phone app's. [showDisambiguationDialog] asks which number.
+ * https://raw.githubusercontent.com/LineageOS/android_packages_apps_Contacts/lineage-24.0/src/com/android/contacts/quickcontact/QuickContactActivity.java#L1806-L1818
+ * https://raw.githubusercontent.com/LineageOS/android_packages_apps_Dialer/lineage-23.0/java/com/android/dialer/interactions/PhoneNumberInteraction.java#L322-L331
+ */
+internal fun encryptedCallTiles(context: Context, phoneList: List<String>, showDisambiguationDialog: (isVideoCall: Boolean) -> Unit): List<PersonActionSpec> {
+    val number = phoneList.firstOrNull() ?: return emptyList()
+    return listOf(false, true).mapNotNull { isVideoCall ->
+        if (encryptedCallIntent(context, number, isVideoCall) == null) return@mapNotNull null
+        val thirdIcon = if (isVideoCall) AppIcons.Videocam else AppIcons.Lock
+        val thirdContentDescription = if (isVideoCall) "Video call" else "Encrypted call"
+        PersonActionSpec(thirdIcon, thirdContentDescription) {
+            startInteraction(phoneList, performAction = { performAction(context, it, INTERACTION_CALL, isVideoCall) }) { showDisambiguationDialog(isVideoCall) }
+        }
+    }
+}
+
+/** What is done with the number picked, as the model's ContactDisplayUtils interaction types. */
+internal const val INTERACTION_CALL = 0
+internal const val INTERACTION_CALLS_WITH = 1
+internal const val INTERACTION_BLOCK = 2
+
+/**
+ * The model's performAction: by the interaction type, Dialer's page of the number (its calls, or to block it), else the
+ * encrypted call, video or not, whose intent is built then started.
+ * https://raw.githubusercontent.com/LineageOS/android_packages_apps_Dialer/lineage-23.0/java/com/android/dialer/interactions/PhoneNumberInteraction.java#L169-L190
+ */
+internal fun performAction(context: Context, phoneNumber: String, interactionType: Int, isVideoCall: Boolean) {
+    when (interactionType) {
+        INTERACTION_CALLS_WITH -> Reach.calls(context, phoneNumber)
+        INTERACTION_BLOCK -> Reach.block(context, phoneNumber)
+        else -> {
+            val intent = encryptedCallIntent(context, phoneNumber, isVideoCall) ?: return
+            Reach.open(context, intent)
+        }
+    }
+}
+
+/**
+ * Which number: the model's PhoneDisambiguationDialogFragment, its onCreateDialog the page's own NumberChoice over the
+ * [phoneList] (for a call of the chat, the numbers that have it), its onClick performing the interaction asked on the
+ * number picked, its onDismiss telling the page. Its title names what was tapped. "Set as default" is not offered.
+ * https://raw.githubusercontent.com/LineageOS/android_packages_apps_Dialer/lineage-23.0/java/com/android/dialer/interactions/PhoneNumberInteraction.java#L515-L571
+ */
+@Composable
+internal fun PhoneDisambiguationDialog(d: Details, phoneList: List<String>, interactionType: Int, isVideoCall: Boolean, onDisambigDialogDismissed: () -> Unit) {
+    val context = LocalContext.current
+    fun onDismiss() = onDisambigDialogDismissed()
+    fun onClick(phoneNumber: String) {
+        performAction(context, phoneNumber, interactionType, isVideoCall)
+        onDismiss()
+    }
+
+    @Composable
+    fun onCreateDialog() {
+        val (title, icon) = when {
+            interactionType == INTERACTION_CALLS_WITH -> "Calls with" to AppIcons.History
+            interactionType == INTERACTION_BLOCK -> "Block" to AppIcons.Block
+            isVideoCall -> "Video call" to AppIcons.Videocam
+            else -> "Encrypted call" to AppIcons.Lock
+        }
+        NumberChoice(d, title, ::onDismiss, icon = icon, phoneList = phoneList, onPick = ::onClick)
+    }
+    onCreateDialog()
+}
+
+/**
+ * Their chat key was checked face to face in the messaging app. What SMS told is never taken back, so it shows only
+ * while SMS's door also says one of the numbers has the chat ([reachable]), and the keys asked are that number's.
+ */
+@Composable
+private fun Verified(reachable: List<String>) {
     val offers: com.yaz.contacts.data.contacts.Offers = koinInject()
     val verified by offers.verified.collectAsState()
     val context = LocalContext.current
-    val numbers = d.phones.map { it.value }
-    val state = remember(verified, numbers) { offers.isVerified(numbers) } ?: return
+    val number = remember(verified, reachable) {
+        reachable.firstOrNull { offers.isVerified(listOf(it)) == true } ?: reachable.firstOrNull { offers.isVerified(listOf(it)) != null }
+    } ?: return
+    val state = offers.isVerified(listOf(number)) == true
     Spacer(Modifier.height(8.dp))
-    ZoneSurface(shape = CircleShape, onClick = { numbers.firstOrNull()?.let { Reach.keys(context, it) } }) {
+    ZoneSurface(shape = CircleShape, onClick = { Reach.keys(context, number) }) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) {
             // The green is the calls' alone: a checked key shows in the accent.
             Icon(if (state) AppIcons.Verified else AppIcons.Lock, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
@@ -537,7 +669,7 @@ private fun KeepBackDialog(d: Details, onDismiss: () -> Unit) {
 /** The ways to reach them, each a round pane of glass, wrapping onto a second line on a narrow screen. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Actions(d: Details, onQr: () -> Unit, onScan: () -> Unit, onTap: () -> Unit, onGive: () -> Unit, onEdit: () -> Unit) {
+private fun Actions(d: Details, reachable: List<String>, onQr: () -> Unit, onScan: () -> Unit, onTap: () -> Unit, onGive: () -> Unit, onEdit: () -> Unit) {
     var choosingFields by remember { mutableStateOf(false) }
     // The user's own card: sharing it, and changing it (Edit came down from the bar, as on anyone's page).
     if (android.provider.ContactsContract.isProfileId(d.id)) {
@@ -557,6 +689,8 @@ private fun Actions(d: Details, onQr: () -> Unit, onScan: () -> Unit, onTap: () 
     val context = LocalContext.current
     var choosing by remember { mutableStateOf<String?>(null) }
     var sharing by remember { mutableStateOf(false) }
+    // Video or not, while the number of an encrypted call is asked.
+    var askingVideo by remember { mutableStateOf<Boolean?>(null) }
     val numbers = d.phones.map { it.value }.distinctBy { it.filter(Char::isDigit).takeLast(9) }
     // Contacts' own tiles, appended to the shared flow (PersonActions' `extra`, as Dialer's Block and SMS's calls),
     // so all the rows are balanced together.
@@ -571,7 +705,9 @@ private fun Actions(d: Details, onQr: () -> Unit, onScan: () -> Unit, onTap: () 
         // Their card to a phone right here: by a touch, or shown as a QR code.
         add(PersonActionSpec(AppIcons.QrCode, "QR code") { onQr() })
         if (com.yaz.contacts.BuildConfig.DEBUG || context.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_NFC_HOST_CARD_EMULATION)) add(PersonActionSpec(AppIcons.Nfc, "Drop") { onGive() })
+        addAll(encryptedCallTiles(context, reachable) { askingVideo = it })
     }
+    askingVideo?.let { PhoneDisambiguationDialog(d, reachable, INTERACTION_CALL, it) { askingVideo = null } }
     // The row shared with Dialer and SMS (ui/component/PersonActions): the person's own page has no Contact tile.
     // Several numbers: the choice dialog asks which one.
     PersonActions(
@@ -854,14 +990,42 @@ private fun SplitContactConfirmationDialog(contacts: Int, onSplitContactConfirme
     onCreateDialog()
 }
 
+/**
+ * The model's PhoneNumberInteraction for a person's page, with the rows that start it: "Calls with them" (Dialer's page
+ * of a number) and "Block" (the same page, else Android's blocked list), the same on a person's page and a private one.
+ * The model lists each phone number as an entry of its own with its own actions (dataItemToEntry's PhoneDataItem), so
+ * with several numbers a tap asks which: the interactionType is performed at once with one number (collapseList), else
+ * after the PhoneDisambiguationDialogFragment's onClick picked one.
+ * https://raw.githubusercontent.com/LineageOS/android_packages_apps_Contacts/lineage-24.0/src/com/android/contacts/quickcontact/QuickContactActivity.java#L1720-L1769
+ * https://raw.githubusercontent.com/LineageOS/android_packages_apps_Dialer/lineage-23.0/java/com/android/dialer/interactions/PhoneNumberInteraction.java#L169-L190
+ * https://raw.githubusercontent.com/LineageOS/android_packages_apps_Dialer/lineage-23.0/java/com/android/dialer/interactions/PhoneNumberInteraction.java#L322-L331
+ * https://raw.githubusercontent.com/LineageOS/android_packages_apps_Dialer/lineage-23.0/java/com/android/dialer/interactions/PhoneNumberInteraction.java#L515-L571
+ * not ported: performAction (in app/src/main/java/com/yaz/contacts/feature/contact/ContactScreen.kt#performAction)
+ * not ported: onCreateDialog, onDismiss (in app/src/main/java/com/yaz/contacts/feature/contact/ContactScreen.kt#PhoneDisambiguationDialog)
+ */
+@Composable
+internal fun PhoneNumberInteraction(d: Details) {
+    val context = LocalContext.current
+    val phoneList = d.phones.map { it.value }
+    if (phoneList.isEmpty()) return
+    // The interaction while its number is asked.
+    var interactionType by remember { mutableStateOf<Int?>(null) }
+    fun onClick(type: Int) = startInteraction(phoneList, performAction = { phoneNumber -> performAction(context, phoneNumber, type, isVideoCall = false) }) {
+        interactionType = type
+    }
+
+    val canShowCalls = Reach.canShowCalls(context)
+    if (canShowCalls) InfoRow(AppIcons.History, "Calls with them", "In Dialer", onClick = { onClick(INTERACTION_CALLS_WITH) })
+    InfoRow(AppIcons.Block, "Block", if (canShowCalls) "In Dialer" else "Android's blocked numbers", onClick = { onClick(INTERACTION_BLOCK) })
+    interactionType?.let { PhoneDisambiguationDialog(d, phoneList, it, isVideoCall = false, onDisambigDialogDismissed = { interactionType = null }) }
+}
+
 /** The calls (Dialer), blocking (Dialer), where the contact is saved, separating, deleting. */
 @Composable
 private fun Elsewhere(d: Details, onDelete: () -> Unit, onSeparate: () -> Unit, onMove: () -> Unit, onPrivate: () -> Unit) {
     val context = LocalContext.current
-    val number = d.phones.firstOrNull()?.value?.takeIf { !android.provider.ContactsContract.isProfileId(d.id) }
     InfoZone("More") {
-        if (number != null && Reach.canShowCalls(context)) InfoRow(AppIcons.History, "Calls with them", "In Dialer", onClick = { Reach.calls(context, number) })
-        if (number != null) InfoRow(AppIcons.Block, "Block", if (Reach.canShowCalls(context)) "In Dialer" else "Android's blocked numbers", onClick = { Reach.block(context, number) })
+        if (!android.provider.ContactsContract.isProfileId(d.id)) PhoneNumberInteraction(d)
         val scope = rememberCoroutineScope()
         val accent = MaterialTheme.colorScheme.primary.toArgb()
         val haptics = rememberHaptics()
@@ -1042,9 +1206,16 @@ internal fun onCreateContextMenu(
 @OptIn(ExperimentalFoundationApi::class)
 private fun Modifier.combinedClickableCompat(onClick: () -> Unit): Modifier = this.then(Modifier.combinedClickable(onClick = onClick))
 
-/** A contact with several numbers: which one, on a pane of glass. */
+/** A contact with several numbers: which one, on a pane of glass. [phoneList] keeps those alone; [icon] says what a tap does. */
 @Composable
-fun NumberChoice(d: Details, title: String, onDismiss: () -> Unit, onPick: (String) -> Unit) {
+fun NumberChoice(
+    d: Details,
+    title: String,
+    onDismiss: () -> Unit,
+    icon: ImageVector = if (title == "Call") AppIcons.Call else AppIcons.Message,
+    phoneList: List<String>? = null,
+    onPick: (String) -> Unit
+) {
     val context = LocalContext.current
     com.yaz.contacts.ui.component.ZoneAlertDialog(
         onDismissRequest = onDismiss,
@@ -1052,7 +1223,7 @@ fun NumberChoice(d: Details, title: String, onDismiss: () -> Unit, onPick: (Stri
         title = { Text("$title ${d.display}") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                d.phones.distinctBy { it.value.filter(Char::isDigit).takeLast(9) }.forEach { p ->
+                d.phones.filter { phoneList == null || it.value in phoneList }.distinctBy { it.value.filter(Char::isDigit).takeLast(9) }.forEach { p ->
                     ZoneSurface(shape = ShapeDefaults.Large, onClick = { onPick(p.value) }, modifier = Modifier.fillMaxWidth()) {
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 18.dp, end = 12.dp, top = 12.dp, bottom = 12.dp)) {
                             Column(Modifier.weight(1f)) {
@@ -1060,7 +1231,7 @@ fun NumberChoice(d: Details, title: String, onDismiss: () -> Unit, onPick: (Stri
                                 Text(Field.PHONE.label(context.resources, p.kind, p.custom), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             Spacer(Modifier.width(8.dp))
-                            Icon(if (title == "Call") AppIcons.Call else AppIcons.Message, null, tint = if (title == "Call") AnswerGreen else MaterialTheme.colorScheme.primary)
+                            Icon(icon, null, tint = if (title == "Call") AnswerGreen else MaterialTheme.colorScheme.primary)
                         }
                     }
                 }

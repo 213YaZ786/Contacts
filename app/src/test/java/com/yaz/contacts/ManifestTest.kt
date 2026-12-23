@@ -75,6 +75,21 @@ class ManifestTest {
         assertTrue("com.yaz.store.debug" in packages)
     }
 
+    // SMS's ChatDoor and its encrypted call, the debug SMS's too (Sisters asks it in a debug build): the provider by its
+    // authority and the activity by its intent filter's signature, as Android's package visibility has them declared.
+    // https://developer.android.com/training/package-visibility/declaring
+    @Test
+    fun `SMS's chat door and its encrypted call are asked for and seen`() {
+        val permissions = merged().all("uses-permission").map { it.attr("name") }
+        assertTrue("com.yaz.sms.permission.CHAT" in permissions)
+        assertTrue("com.yaz.sms.debug.permission.CHAT" in permissions)
+        val queries = merged().all("queries")
+        val providers = queries.flatMap { it.all("provider") }.map { it.attr("authorities") }.toSet()
+        assertTrue(providers.containsAll(listOf("com.yaz.sms.chat", "com.yaz.sms.debug.chat")))
+        val call = queries.flatMap { it.all("intent") }.single { "com.yaz.sms.action.ENCRYPTED_CALL" in actions(it) }
+        assertEquals(listOf("smsto"), call.all("data").map { it.attr("scheme") })
+    }
+
     @Test
     fun `the hand-off keeps every action other apps send it`() {
         val handOff = component("activity", "com.yaz.contacts.HandOffActivity")

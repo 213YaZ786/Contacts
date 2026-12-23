@@ -8,7 +8,8 @@ A contacts app for Android. No account, no tracking, no ads.
 - Birthdays of the week on top, with a message or a call in one tap.
 - A person's page: call, message or email them in your phone and
   messaging apps; every number, address and date with its label; the
-  calls with them and blocking in Dialer.
+  calls with them and blocking in Dialer; an encrypted or video call in
+  SMS with people who have its chat.
 - What your phone does for each person: their ringtone, their vibration,
   their colour on calls and messages, their calls sent to voicemail.
 - Every field Android keeps, photos framed in a circle or a ready picture

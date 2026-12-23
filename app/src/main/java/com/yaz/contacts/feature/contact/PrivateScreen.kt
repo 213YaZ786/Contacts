@@ -121,6 +121,10 @@ fun PrivateScreen(
                 extra = { Text("Only in Contacts", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Start) }
             )
             Spacer(Modifier.height(16.dp))
+            // Which numbers have SMS's chat, and, while the number of an encrypted call is asked, video or not.
+            val reachable by reachableNumbersAsStateWithLifecycle(numbers)
+            var askingVideo by remember { mutableStateOf<Boolean?>(null) }
+            askingVideo?.let { PhoneDisambiguationDialog(d, reachable, INTERACTION_CALL, it) { askingVideo = null } }
             // The page's own tiles, appended to the shared flow (PersonActions' `extra`, as on the contact page).
             val own = buildList {
                 if (d.emails.isNotEmpty() && Reach.canEmail(context)) add(PersonActionSpec(AppIcons.Email, "Email") { Reach.email(context, listOf(d.emails.first().value)) })
@@ -134,6 +138,7 @@ fun PrivateScreen(
                         } else haptics.reject()
                     }
                 })
+                addAll(encryptedCallTiles(context, reachable) { askingVideo = it })
             }
             // A private person is not in Android's contacts: id -2 and no Contact or Add contact tile.
             PersonActions(
@@ -153,6 +158,7 @@ fun PrivateScreen(
             Fields(d)
             Spacer(Modifier.height(8.dp))
             InfoZone("More") {
+                PhoneNumberInteraction(d)
                 InfoRow(AppIcons.Delete, "Delete for good", null, onClick = { deleting = true }, tint = MaterialTheme.colorScheme.error)
             }
             Spacer(Modifier.height(24.dp))
