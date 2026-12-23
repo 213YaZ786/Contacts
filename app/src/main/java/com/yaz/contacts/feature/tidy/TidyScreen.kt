@@ -1,6 +1,7 @@
 package com.yaz.contacts.feature.tidy
 
 import android.net.Uri
+import android.view.WindowManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -33,10 +34,20 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogWindowProvider
+import kotlinx.coroutines.flow.first
 import com.yaz.contacts.core.contacts.Account
 import com.yaz.contacts.core.contacts.Duplicates
 import com.yaz.contacts.data.contacts.ContactStore
@@ -190,39 +201,139 @@ fun TidyScreen(
     }
 
     if (naming) {
-        var title by remember { mutableStateOf("") }
         val accounts = known
-        var account by remember { mutableStateOf<Account?>(accounts.firstOrNull { it.key == settings.defaultAccount } ?: accounts.firstOrNull { it.type != null } ?: accounts.firstOrNull()) }
+        var account by remember(accounts) { mutableStateOf<Account?>(accounts.firstOrNull { it.key == settings.defaultAccount } ?: accounts.firstOrNull { it.type != null } ?: accounts.firstOrNull()) }
+        val existing by androidx.compose.runtime.produceState(emptySet<String>(), account?.key) { value = account?.let { store.existingGroups(it.key) }.orEmpty() }
+        GroupNameEditDialog(
+            dialogTitle = "New label",
+            positiveButton = "Create",
+            mGroupName = "",
+            mIsInsert = true,
+            mExistingGroups = existing,
+            dismiss = { naming = false },
+            onGroupNameEditCompleted = { name ->
+                account?.let { a -> scope.launch { writer.createGroup(name, a)?.let { haptics.done(); onLabel(it) } } }
+            },
+            icon = { androidx.compose.material3.Icon(AppIcons.Label, null) }
+        ) {
+            if (accounts.size > 1) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                accounts.forEach { a ->
+                    ZoneSurface(shape = RoundedCornerShape(50), accent = a.key == account?.key, onClick = { account = a }) {
+                        // An account's name whole (a long address wraps, never cut).
+                        com.yaz.contacts.feature.common.WrappedName(accountLabel(a), MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp).widthIn(max = 240.dp))
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** group_name_max_length of the model (res/values/integers.xml). */
+private const val GROUP_NAME_MAX_LENGTH = 40
+
+/**
+ * A label's name, new or changed, as AOSP's GroupNameEditDialogFragment asks it: the keyboard up with the cursor after
+ * the name; the confirm button off while the name is blank; a name the account has already stays in the dialog with the
+ * error, the button off until the name changes; an unchanged name just closes.
+ * https://raw.githubusercontent.com/LineageOS/android_packages_apps_Contacts/lineage-24.0/src/com/android/contacts/group/GroupNameEditDialogFragment.java#onCreateDialog
+ * https://raw.githubusercontent.com/LineageOS/android_packages_apps_Contacts/lineage-24.0/src/com/android/contacts/group/GroupNameEditDialogFragment.java#maybePersistCurrentGroupName
+ * https://raw.githubusercontent.com/LineageOS/android_packages_apps_Contacts/lineage-24.0/src/com/android/contacts/group/GroupNameEditDialogFragment.java#hasNameChanged
+ * https://raw.githubusercontent.com/LineageOS/android_packages_apps_Contacts/lineage-24.0/src/com/android/contacts/group/GroupNameEditDialogFragment.java#showInputMethod
+ * https://raw.githubusercontent.com/LineageOS/android_packages_apps_Contacts/lineage-24.0/src/com/android/contacts/group/GroupNameEditDialogFragment.java#hideInputMethod
+ * not ported: beforeTextChanged, onTextChanged, onShow (platform: Compose's onValueChange and first composition)
+ */
+@Composable
+internal fun GroupNameEditDialog(
+    dialogTitle: String,
+    positiveButton: String,
+    mGroupName: String,
+    mIsInsert: Boolean,
+    mExistingGroups: Set<String>,
+    dismiss: () -> Unit,
+    onGroupNameEditCompleted: (String) -> Unit,
+    icon: (@Composable () -> Unit)? = null,
+    below: @Composable () -> Unit = {}
+) {
+    var mGroupNameEditText by remember { mutableStateOf(TextFieldValue(mGroupName, TextRange(minOf(mGroupName.length, GROUP_NAME_MAX_LENGTH)))) }
+    var mGroupNameTextError by remember(mExistingGroups) { mutableStateOf(false) }
+    val focus = remember { FocusRequester() }
+    val imm = LocalSoftwareKeyboardController.current
+
+    fun getGroupName(): String = mGroupNameEditText.text
+    fun showInputMethod() {
+        focus.requestFocus()
+        imm?.show()
+    }
+    fun hideInputMethod() {
+        imm?.hide()
+    }
+    fun hasNameChanged(): Boolean {
+        val name = getGroupName()
+        return (mIsInsert && name.isNotEmpty()) || name != mGroupName
+    }
+    fun afterTextChanged(s: TextFieldValue) {
+        // The field's maxLength: nothing goes past it, a longer name already there can still be shortened.
+        val kept = if (s.text.length <= GROUP_NAME_MAX_LENGTH || s.text.length <= getGroupName().length) s else s.copy(text = s.text.take(GROUP_NAME_MAX_LENGTH))
+        if (kept.text != getGroupName()) mGroupNameTextError = false // setError(null)
+        mGroupNameEditText = kept
+    }
+    fun maybePersistCurrentGroupName() {
+        if (!hasNameChanged()) {
+            dismiss()
+            return
+        }
+        // Trim group name, when group is saved: when "Group" exists, " Group " is not saved.
+        val name = getGroupName().trim()
+        if (mExistingGroups.contains(name)) {
+            mGroupNameTextError = true // groupExistsErrorMessage
+            return
+        }
+        onGroupNameEditCompleted(name)
+        dismiss()
+    }
+    // The negative button.
+    fun onClick() {
+        hideInputMethod()
+        dismiss()
+    }
+
+    @Composable
+    fun onCreateDialog() {
         ZoneAlertDialog(
-            onDismissRequest = { naming = false },
-            icon = { androidx.compose.material3.Icon(AppIcons.Label, null) },
-            title = { Text("New label") },
+            onDismissRequest = dismiss,
+            icon = icon,
+            title = { Text(dialogTitle) },
             text = {
+                val alertDialog = LocalView.current
+                val windowInfo = LocalWindowInfo.current
+                LaunchedEffect(Unit) {
+                    // alertDialog.getWindow().setSoftInputMode(SOFT_INPUT_STATE_VISIBLE), its adjust bits kept.
+                    (alertDialog.parent as? DialogWindowProvider)?.window?.let { window ->
+                        window.setSoftInputMode((window.attributes.softInputMode and WindowManager.LayoutParams.SOFT_INPUT_MASK_STATE.inv()) or WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE)
+                    }
+                    focus.requestFocus()
+                    snapshotFlow { windowInfo.isWindowFocused }.first { it }
+                    showInputMethod()
+                }
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     // A field inside a dialog: Material 3's large corner, 16 dp (ShapeDefaults,
                     // https://developer.android.com/reference/kotlin/androidx/compose/material3/ShapeDefaults).
-                    OutlinedTextField(title, { title = it.take(60) }, label = { Text("Name") }, singleLine = true, shape = ShapeDefaults.Large, modifier = Modifier.fillMaxWidth())
-                    if (accounts.size > 1) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        accounts.forEach { a ->
-                            ZoneSurface(shape = RoundedCornerShape(50), accent = a.key == account?.key, onClick = { account = a }) {
-                                // An account's name whole (a long address wraps, never cut).
-                                com.yaz.contacts.feature.common.WrappedName(accountLabel(a), MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp).widthIn(max = 240.dp))
-                            }
-                        }
-                    }
+                    OutlinedTextField(
+                        mGroupNameEditText, { afterTextChanged(it) },
+                        label = { Text("Name") }, singleLine = true, isError = mGroupNameTextError,
+                        supportingText = if (mGroupNameTextError) ({ Text("That label already exists") }) else null,
+                        shape = ShapeDefaults.Large, modifier = Modifier.fillMaxWidth().focusRequester(focus)
+                    )
+                    below()
                 }
             },
             confirmButton = {
-                BoldButton(filled = true, onClick = {
-                    val a = account ?: return@BoldButton
-                    if (title.isBlank()) return@BoldButton
-                    naming = false
-                    scope.launch { writer.createGroup(title, a)?.let { haptics.done(); onLabel(it) } }
-                }) { Text("Create") }
+                BoldButton(filled = true, enabled = getGroupName().isNotBlank() && !mGroupNameTextError, onClick = { maybePersistCurrentGroupName() }) { Text(positiveButton) }
             },
-            dismissButton = { QuietButton(onClick = { naming = false }) { Text("Cancel") } }
+            dismissButton = { QuietButton(onClick = { onClick() }) { Text("Cancel") } }
         )
     }
+    onCreateDialog()
 }
 
 private fun accountName(key: String, accounts: List<Account>): String =

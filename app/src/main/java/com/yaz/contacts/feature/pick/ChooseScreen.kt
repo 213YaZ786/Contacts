@@ -10,11 +10,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -34,6 +37,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.yaz.contacts.core.contacts.Contacts
 import com.yaz.contacts.core.contacts.Details
@@ -55,6 +59,19 @@ import com.yaz.contacts.ui.component.rememberHaptics
 import com.yaz.contacts.ui.component.PageGutter
 import com.yaz.contacts.ui.icon.AppIcons
 import org.koin.compose.koinInject
+
+/**
+ * What Android draws over the bottom of the window, the system bars, the keyboard and the display cutout, as one inset:
+ * a list ends above it, so its last row can be scrolled clear of the keyboard, and at rest it ends where it did. The
+ * model pads its whole content view by these insets; our pages run under the bars, so the same inset is the room given
+ * at the bottom of each list.
+ * https://raw.githubusercontent.com/LineageOS/android_packages_apps_Contacts/lineage-24.0/src/com/android/contacts/MoreContactUtils.java#setupEdgeToEdge
+ */
+@Composable
+internal fun edgeToEdgeBottom(): Dp {
+    val insets = WindowInsets.systemBars.union(WindowInsets.ime).union(WindowInsets.displayCutout)
+    return insets.asPaddingValues().calculateBottomPadding()
+}
 
 /**
  * Another app gave a number or an address to keep: in a new contact, or
@@ -79,14 +96,14 @@ fun ChooseScreen(
     val what = adding?.phones?.firstOrNull()?.value?.let { Numbers.format(context, it) } ?: adding?.emails?.firstOrNull()?.value ?: adding?.name?.display()
 
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
-    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val bottomInset = edgeToEdgeBottom()
     // The title bare and pinned, no Close in a bar: Cancel is a button at the bottom, in the thumb's reach, and the
     // system back leaves too (Frontr's point 55, Suite U10).
     // https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/search/SearchScreen.kt#SearchScreen
     // The buttons' measured height (PageButtons' room): the list ends above Cancel, at any font size.
     val buttonsRoom = remember { mutableStateOf(PageButtonsRoom) }
     FloatingFrame(
-        bottom = buttonsRoom.value + 24.dp + navBottom,
+        bottom = buttonsRoom.value + 24.dp + bottomInset,
         scroll = listState,
         softEdge = true,
         overlay = {

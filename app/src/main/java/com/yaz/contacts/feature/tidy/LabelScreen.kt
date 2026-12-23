@@ -12,11 +12,9 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.ShapeDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import com.yaz.contacts.ui.component.BoldButton
 import com.yaz.contacts.ui.component.QuietButton
@@ -112,8 +110,12 @@ fun LabelScreen(
                     if (numbers.isNotEmpty() && Reach.canMessage(context)) ActionTile(AppIcons.Message, "Message all") { Reach.message(context, numbers) }
                     if (emails.isNotEmpty() && Reach.canEmail(context)) ActionTile(AppIcons.Email, "Email all") { Reach.email(context, emails) }
                     ActionTile(AppIcons.PersonAdd, "Add people") { adding = true }
-                    ActionTile(AppIcons.Edit, "Rename") { renaming = true }
-                    ActionTile(AppIcons.Delete, "Delete label", MaterialTheme.colorScheme.error) { deleting = true }
+                    // As GroupMembersFragment's onPrepareOptionsMenu shows them: none on a read only label, the
+                    // account's own.
+                    // https://raw.githubusercontent.com/LineageOS/android_packages_apps_Contacts/lineage-24.0/src/com/android/contacts/group/GroupMembersFragment.java#onPrepareOptionsMenu
+                    val isGroupReadOnly = label != null && label.readOnly
+                    if (!isGroupReadOnly) ActionTile(AppIcons.Edit, "Rename") { renaming = true }
+                    if (!isGroupReadOnly) ActionTile(AppIcons.Delete, "Delete label", MaterialTheme.colorScheme.error) { deleting = true }
                 }
             }
             // One thing said; its action is the Add people tile just above.
@@ -168,20 +170,15 @@ fun LabelScreen(
         )
     }
     if (renaming) {
-        var title by remember { mutableStateOf(label?.title.orEmpty()) }
-        ZoneAlertDialog(
-            onDismissRequest = { renaming = false },
-            title = { Text("Rename") },
-            // A field inside a dialog: Material 3's large corner, 16 dp (ShapeDefaults,
-            // https://developer.android.com/reference/kotlin/androidx/compose/material3/ShapeDefaults).
-            text = { OutlinedTextField(title, { title = it.take(60) }, singleLine = true, shape = ShapeDefaults.Large) },
-            confirmButton = {
-                BoldButton(filled = true, onClick = {
-                    renaming = false
-                    if (title.isNotBlank()) scope.launch { writer.renameGroup(id, title) }
-                }) { Text("Save") }
-            },
-            dismissButton = { QuietButton(onClick = { renaming = false }) { Text("Cancel") } }
+        val existing by androidx.compose.runtime.produceState(emptySet<String>(), label?.account) { value = label?.let { store.existingGroups(it.account) }.orEmpty() }
+        GroupNameEditDialog(
+            dialogTitle = "Rename",
+            positiveButton = "Save",
+            mGroupName = label?.title.orEmpty(),
+            mIsInsert = false,
+            mExistingGroups = existing,
+            dismiss = { renaming = false },
+            onGroupNameEditCompleted = { name -> scope.launch { writer.renameGroup(id, name) } }
         )
     }
     if (deleting) {

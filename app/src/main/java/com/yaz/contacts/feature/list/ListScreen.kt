@@ -178,16 +178,43 @@ fun ListScreen(
     fun toggle(id: Long) {
         selectedIds = if (id in selected) selectedIds - id else selectedIds + id
     }
-    androidx.activity.compose.BackHandler(enabled = selecting) { selectedIds = emptyList() }
     var labelling by remember { mutableStateOf(false) }
     var choosingView by remember { mutableStateOf(false) }
     // The height of the choosing mode's actions at the bottom, so the list ends above them.
     var selectRoom by remember { mutableStateOf(0.dp) }
     // People saved twice: a red dot on Tidy up until they are merged or set apart.
     val tidyWaiting = remember(all) { com.yaz.contacts.core.contacts.Duplicates.find(all.orEmpty()).isNotEmpty() }
-    // Back from a view of its own to the tabs, then from a side tab to everyone.
-    androidx.activity.compose.BackHandler(enabled = !selecting && (specialFilter != null || pager.currentPage != 1)) {
+    // System Back as PeopleActivity's maybeHandleInListFragment takes it: it ends the choosing mode, then clears the
+    // search, then goes back to everyone from a view of its own (private, a label) or a side tab; with none of these the
+    // Back goes out.
+    // https://raw.githubusercontent.com/LineageOS/android_packages_apps_Contacts/lineage-24.0/src/com/android/contacts/activities/PeopleActivity.java#maybeHandleInListFragment
+    // https://raw.githubusercontent.com/LineageOS/android_packages_apps_Contacts/lineage-24.0/src/com/android/contacts/activities/PeopleActivity.java#isListFragmentInSelectionMode
+    // https://raw.githubusercontent.com/LineageOS/android_packages_apps_Contacts/lineage-24.0/src/com/android/contacts/activities/PeopleActivity.java#isListFragmentInSearchMode
+    // not ported: wasSearchResultClicked, resetSearchResultClicked, logScreenView, logSearchEvent, createSearchState (platform: no usage logging)
+    fun isListFragmentInSelectionMode(): Boolean = selecting
+    fun isListFragmentInSearchMode(): Boolean = query.isNotEmpty()
+    fun isAllContactsFilter(): Boolean = specialFilter == null && pager.currentPage == 1
+    fun switchToAllContacts() {
         if (specialFilter != null) special = "" else scope.launch { pager.animateScrollToPage(1) }
+    }
+    // Returns true if the back event is handled in this method.
+    fun maybeHandleInListFragment(): Boolean {
+        if (isListFragmentInSelectionMode()) {
+            selectedIds = emptyList() // setSelectionMode(false)
+            return true
+        }
+        if (isListFragmentInSearchMode()) {
+            query = "" // setSearchMode(false)
+            return true
+        }
+        if (!isAllContactsFilter()) {
+            switchToAllContacts()
+            return true
+        }
+        return false
+    }
+    androidx.activity.compose.BackHandler(enabled = isListFragmentInSelectionMode() || isListFragmentInSearchMode() || !isAllContactsFilter()) {
+        maybeHandleInListFragment()
     }
     val writer: ContactWriter = koinInject()
     val context = LocalContext.current

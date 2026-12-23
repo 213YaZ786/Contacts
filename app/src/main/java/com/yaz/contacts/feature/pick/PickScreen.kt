@@ -11,10 +11,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
@@ -87,30 +84,29 @@ fun PickScreen(
     var query by rememberSaveable { mutableStateOf("") }
     var choosing by remember { mutableStateOf<Contact?>(null) }
 
-    val withKind = remember(all, kind) {
+    // Who has an address, read when one is asked for; the numbers and emails are already in the list's own rows.
+    val postal by produceState<Set<Long>?>(null, kind, all) { if (kind == PickKind.POSTAL) value = configureLoader(context) }
+    val withKind = remember(all, kind, postal) {
         all?.let { list ->
-            Contacts.sorted(
-                when (kind) {
-                    PickKind.CONTACT -> list
-                    PickKind.PHONE -> list.filter { it.phones.isNotEmpty() }
-                    PickKind.EMAIL -> list.filter { it.emails.isNotEmpty() }
-                    PickKind.POSTAL -> list
-                },
-                settings.sortOrder
-            )
+            when (kind) {
+                PickKind.CONTACT -> list
+                PickKind.PHONE -> list.filter { it.phones.isNotEmpty() }
+                PickKind.EMAIL -> list.filter { it.emails.isNotEmpty() }
+                PickKind.POSTAL -> postal?.let { addressed -> list.filter { it.id in addressed } }
+            }?.let { Contacts.sorted(it, settings.sortOrder) }
         }
     }
     val shown = remember(withKind, query) { withKind?.let { Contacts.search(it, query) } }
 
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
-    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val bottomInset = edgeToEdgeBottom()
     // The title bare and pinned, no Close in a bar: Cancel is a button at the bottom, in the thumb's reach, and the
     // system back goes back to the app that asked too (Frontr's point 55, Suite U10).
     // https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/search/SearchScreen.kt#SearchScreen
     // The buttons' measured height (PageButtons' room): the list ends above Cancel, at any font size.
     val buttonsRoom = remember { mutableStateOf(PageButtonsRoom) }
     FloatingFrame(
-        bottom = buttonsRoom.value + 24.dp + navBottom,
+        bottom = buttonsRoom.value + 24.dp + bottomInset,
         scroll = listState,
         softEdge = true,
         overlay = {
@@ -195,6 +191,21 @@ fun PickScreen(
             )
         }
     }
+}
+
+/**
+ * Who has a postal address: the model's postal picker loads the rows of StructuredPostal alone, so only people with an
+ * address are offered (its number and email pickers load their own rows the same way).
+ * https://raw.githubusercontent.com/LineageOS/android_packages_apps_Contacts/lineage-24.0/src/com/android/contacts/list/PostalAddressListAdapter.java#configureLoader
+ */
+private suspend fun configureLoader(context: android.content.Context): Set<Long> = withContext(Dispatchers.IO) {
+    val builder = StructuredPostal.CONTENT_URI.buildUpon().appendQueryParameter(ContactsContract.REMOVE_DUPLICATE_ENTRIES, "true")
+    val projection = arrayOf(StructuredPostal.CONTACT_ID)
+    runCatching {
+        context.contentResolver.query(builder.build(), projection, null, null, null)?.use { loader ->
+            buildSet { while (loader.moveToNext()) add(loader.getLong(0)) }
+        }
+    }.getOrNull().orEmpty()
 }
 
 /** The rows of [kind] a contact has, each as the URI of its own row. */

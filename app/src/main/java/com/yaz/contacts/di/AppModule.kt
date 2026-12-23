@@ -17,6 +17,8 @@ val appModule = module {
     single { SettingsStore(androidContext()) }
     single { ContactStore(androidContext(), CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)) }
     single { ContactWriter(androidContext()) }
+    // The application's scope for imports: one goes on once its page is gone.
+    single { com.yaz.contacts.feature.pick.Imports(androidContext(), get(), CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)) }
     single { Trash(androidContext(), get()) }
     single { com.yaz.contacts.data.contacts.Snapshots(androidContext(), get(), get()) }
     single { com.yaz.contacts.data.contacts.Backups(androidContext(), get(), get()) }

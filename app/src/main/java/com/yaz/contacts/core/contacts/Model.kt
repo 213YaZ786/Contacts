@@ -51,9 +51,9 @@ data class Account(val type: String?, val name: String?, val label: String) {
     val key: String get() = if (type == null) "" else "$type/$name"
 }
 
-/** A label (Android's contact group) of an account. */
+/** A label (Android's contact group) of an account; [readOnly] when the account's own, not to rename or delete. */
 @Serializable
-data class Group(val id: Long, val title: String, val account: String, val count: Int)
+data class Group(val id: Long, val title: String, val account: String, val count: Int, val readOnly: Boolean = false)
 
 /** How a row is labelled: one of Android's kinds, or the user's own word (kind 0, custom). */
 @Serializable

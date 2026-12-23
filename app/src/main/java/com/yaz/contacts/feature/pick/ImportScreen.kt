@@ -27,7 +27,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.Alignment
@@ -35,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleStartEffect
 import com.yaz.contacts.core.contacts.Account
 import com.yaz.contacts.core.dial.Numbers
 import com.yaz.contacts.core.vcard.Card
@@ -60,6 +62,96 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.koin.compose.koinInject
 
+/** One import: how far it is of its [totalCount] cards, and the page told when it ends. */
+class ImportRequest internal constructor(val jobId: String, val totalCount: Int) {
+    var currentCount by mutableIntStateOf(0)
+        internal set
+    internal var saved: Int? = null
+    internal var page: ((Int) -> Unit)? = null
+    private var told = false
+
+    /** The page showing it, told the count saved, once, at once when it has ended; null while no page shows. */
+    fun watch(listener: ((Int) -> Unit)?) {
+        page = listener
+        tell()
+    }
+
+    internal fun tell() {
+        val count = saved ?: return
+        val listener = page ?: return
+        if (told) return
+        told = true
+        listener(count)
+    }
+}
+
+/**
+ * The imports, run outside the page that asked for them, on the application's scope (Android's coroutines best practices,
+ * an external scope for work that outlives its screen: https://developer.android.com/kotlin/coroutines/coroutines-best-practices):
+ * Back or the app lock never stops one half way, with no service and no notification. As the model's import goes on once
+ * ImportVCardActivity is gone and its NotificationImportExportListener says how it ended, here the page is told when it
+ * still shows, else a toast says it.
+ */
+class Imports(private val mContext: Context, private val writer: ContactWriter, private val scope: kotlinx.coroutines.CoroutineScope) {
+    private val requests = HashMap<String, ImportRequest>()
+
+    operator fun get(jobId: String): ImportRequest? = requests[jobId]
+
+    /** Saves [cards] one after another into [account]; the id to find the import by. */
+    fun start(cards: List<Card>, account: Account?, inPerson: Boolean): String {
+        val request = ImportRequest(java.util.UUID.randomUUID().toString(), cards.size)
+        requests[request.jobId] = request
+        scope.launch {
+            var count = 0
+            for (card in cards) {
+                val photo = card.photo?.let { bytes -> com.yaz.contacts.core.security.SafeImages.decode(mContext, bytes) }
+                if (writer.save(null, card.details, account, photo) != null) {
+                    count++
+                    // Met in person: their encrypted chat starts in SMS, already proven.
+                    val number = card.details.phones.firstOrNull()?.value
+                    if (inPerson && card.chat != null && number != null) com.yaz.contacts.core.handoff.ChatLink.join(mContext, card.chat, number)
+                }
+                request.currentCount = count
+            }
+            request.saved = count
+            when {
+                request.page != null -> request.tell()
+                count > 0 -> onImportFinished(request, count)
+                else -> onImportFailed(request)
+            }
+        }
+        return request.jobId
+    }
+
+    /**
+     * https://raw.githubusercontent.com/LineageOS/android_packages_apps_Contacts/lineage-24.0/src/com/android/contacts/vcard/NotificationImportExportListener.java#onImportFinished
+     * The model's finished notification becomes the toast of its handleMessage, without the tap that opens the contact.
+     */
+    private fun onImportFinished(request: ImportRequest, count: Int) {
+        val description = when {
+            count < request.totalCount -> "$count of ${request.totalCount} contacts imported"
+            count == 1 -> "1 contact imported"
+            else -> "$count contacts imported"
+        }
+        handleMessage(description)
+    }
+
+    /**
+     * https://raw.githubusercontent.com/LineageOS/android_packages_apps_Contacts/lineage-24.0/src/com/android/contacts/vcard/NotificationImportExportListener.java#onImportFailed
+     */
+    private fun onImportFailed(request: ImportRequest) {
+        handleMessage(if (request.totalCount == 1) "Could not import the contact" else "Could not import the contacts")
+    }
+
+    /**
+     * https://raw.githubusercontent.com/LineageOS/android_packages_apps_Contacts/lineage-24.0/src/com/android/contacts/vcard/NotificationImportExportListener.java#handleMessage
+     */
+    private fun handleMessage(text: String): Boolean {
+        android.widget.Toast.makeText(mContext, text, android.widget.Toast.LENGTH_LONG).show()
+        return true
+    }
+}
+
 /**
  * Contact cards from a file, a message or a QR code: read on the phone,
  * shown first, saved only when the user says so, in the account chosen.
@@ -74,17 +166,25 @@ fun ImportScreen(
 ) {
     val context = LocalContext.current
     val store: ContactStore = koinInject()
-    val writer: ContactWriter = koinInject()
+    val imports: Imports = koinInject()
     val settingsStore: SettingsStore = koinInject()
     val haptics = rememberHaptics()
-    val scope = rememberCoroutineScope()
     var cards by remember { mutableStateOf<List<Card>?>(null) }
     var chosen by remember { mutableStateOf<Set<Int>>(emptySet()) }
     var accounts by remember { mutableStateOf<List<Account>>(emptyList()) }
     var account by remember { mutableStateOf<Account?>(null) }
     var choosingAccount by remember { mutableStateOf(false) }
-    var saving by remember { mutableStateOf(false) }
-    var done by remember { mutableIntStateOf(0) }
+    // The import this page started, kept with its saved state: the app lock takes the page away and gives it back.
+    var started by rememberSaveable { mutableStateOf<String?>(null) }
+    val running = started?.let { imports[it] }
+    val ended by rememberUpdatedState(onDone)
+    LifecycleStartEffect(running) {
+        running?.watch { count ->
+            if (count > 0) haptics.done() else haptics.reject()
+            ended(count)
+        }
+        onStopOrDispose { running?.watch(null) }
+    }
     // Why no card shows, said on the page; Try again reads the file once more.
     var error by remember { mutableStateOf<ImportError?>(null) }
     var attempt by remember { mutableIntStateOf(0) }
@@ -124,29 +224,12 @@ fun ImportScreen(
         overlay = {
             PageButtons(Modifier.align(Alignment.BottomCenter), room = buttonsRoom) {
                 val list = cards.orEmpty()
-                if (saving) {
+                if (running != null) {
                     LoadingMark(size = 48.dp)
-                    Text("$done of ${chosen.size}", style = MaterialTheme.typography.bodyMedium)
+                    Text("${running.currentCount} of ${running.totalCount}", style = MaterialTheme.typography.bodyMedium)
                 } else {
                     if (list.isNotEmpty()) BoldButton(filled = true, enabled = chosen.isNotEmpty(), onClick = {
-                        saving = true
-                        scope.launch {
-                            var count = 0
-                            for (i in chosen.sorted()) {
-                                val card = list[i]
-                                val photo = card.photo?.let { bytes -> com.yaz.contacts.core.security.SafeImages.decode(context, bytes) }
-                                if (writer.save(null, card.details, account, photo) != null) {
-                                    count++
-                                    // Met in person: their encrypted chat starts in SMS, already proven.
-                                    val number = card.details.phones.firstOrNull()?.value
-                                    if (inPerson && card.chat != null && number != null) com.yaz.contacts.core.handoff.ChatLink.join(context, card.chat, number)
-                                }
-                                done = count
-                            }
-                            saving = false
-                            if (count > 0) haptics.done() else haptics.reject()
-                            onDone(count)
-                        }
+                        started = imports.start(chosen.sorted().map { list[it] }, account, inPerson)
                     }) { Text(if (chosen.size == 1) "Save contact" else "Save ${chosen.size} contacts") }
                     BoldButton(onClick = onClose) { Text("Cancel") }
                 }

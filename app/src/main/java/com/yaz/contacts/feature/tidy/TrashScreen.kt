@@ -45,6 +45,24 @@ import java.util.Date
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 
+/**
+ * A contact leaving the trash for good is asked first, as AOSP's ContactDeletionInteraction shows its question: the icon,
+ * the question, Cancel, then the action.
+ * https://raw.githubusercontent.com/LineageOS/android_packages_apps_Contacts/lineage-24.0/src/com/android/contacts/interactions/ContactDeletionInteraction.java#showDialog
+ */
+@Composable
+private fun ShowDialog(what: String, onDismiss: () -> Unit, doDeleteContact: () -> Unit) {
+    // The positive button.
+    fun onClick() = doDeleteContact()
+    ZoneAlertDialog(
+        onDismissRequest = onDismiss,
+        icon = { Icon(AppIcons.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
+        title = { Text("Delete $what for good?") },
+        confirmButton = { BoldButton(filled = true, onClick = { onClick() }) { Text("Delete", color = MaterialTheme.colorScheme.error) } },
+        dismissButton = { QuietButton(onClick = onDismiss) { Text("Cancel") } }
+    )
+}
+
 /** Deleted contacts while they wait: each can come back as it was, or go for good. */
 @Composable
 fun TrashScreen(
@@ -62,6 +80,7 @@ fun TrashScreen(
     val scope = rememberCoroutineScope()
     val undo = rememberUndo()
     var emptying by remember { mutableStateOf(false) }
+    var forgetting by remember { mutableStateOf<Trash.Entry?>(null) }
     LaunchedEffect(Unit) { trash.load(settings.trashDays) }
 
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
@@ -106,8 +125,8 @@ fun TrashScreen(
                                     }
                                 }) { Text("Restore") }
                                 IconButton(onClick = {
-                                    haptics.reject()
-                                    scope.launch { trash.forget(e) }
+                                    haptics.tick()
+                                    forgetting = e
                                 }) { Icon(AppIcons.Close, "Delete for good") }
                             }
                         }
@@ -121,6 +140,13 @@ fun TrashScreen(
                     Text("Empty the trash", color = MaterialTheme.colorScheme.error)
                 }
             }
+        }
+    }
+    forgetting?.let { e ->
+        ShowDialog(e.name.ifBlank { "this contact" }, onDismiss = { forgetting = null }) {
+            forgetting = null
+            haptics.reject()
+            scope.launch { trash.forget(e) }
         }
     }
     if (emptying) {

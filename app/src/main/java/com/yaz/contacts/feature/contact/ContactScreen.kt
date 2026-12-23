@@ -140,6 +140,7 @@ fun ContactScreen(id: Long, onBack: () -> Unit, onEdit: (Long) -> Unit, onDelete
     var choosingColour by remember { mutableStateOf(false) }
     var choosingVibration by remember { mutableStateOf(false) }
     var moving by remember { mutableStateOf(false) }
+    var separating by remember { mutableStateOf(false) }
 
     val ringtonePicker = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode != Activity.RESULT_OK) return@rememberLauncherForActivityResult
@@ -254,14 +255,7 @@ fun ContactScreen(id: Long, onBack: () -> Unit, onEdit: (Long) -> Unit, onDelete
                         },
                         settled = { !switchWrites.isLocked }
                     )
-                    Elsewhere(d, onDelete = { deleting = true }, onMove = { moving = true }, onPrivate = { hiding = true }, onSeparate = {
-                        scope.launch {
-                            if (writer.separate(d)) {
-                                haptics.done()
-                                onBack()
-                            }
-                        }
-                    })
+                    Elsewhere(d, onDelete = { deleting = true }, onMove = { moving = true }, onPrivate = { hiding = true }, onSeparate = { separating = true })
                     Spacer(Modifier.height(24.dp))
                     Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
                 }
@@ -271,6 +265,19 @@ fun ContactScreen(id: Long, onBack: () -> Unit, onEdit: (Long) -> Unit, onDelete
 
     }
     val d = details ?: return
+    if (separating) SplitContactConfirmationDialog(
+        d.raws.size,
+        onSplitContactConfirmed = {
+            separating = false
+            scope.launch {
+                if (writer.separate(d)) {
+                    haptics.done()
+                    onBack()
+                }
+            }
+        },
+        onSplitContactCanceled = { separating = false }
+    )
     if (deleting) {
         DeleteQuestion(d.display.ifBlank { "this contact" }, settings.trashDays, onDismiss = { deleting = false }) {
             deleting = false
@@ -821,6 +828,30 @@ private fun OnThisPhone(d: Details, onRingtone: () -> Unit, onVoicemail: (Boolea
             GlassSwitch(checked = bypass, onCheckedChange = flipBypass)
         }
     }
+}
+
+/**
+ * Separating is asked first, as AOSP's SplitContactConfirmationDialogFragment: Cancel or Separate answer it, Back and a
+ * tap outside leave it standing (setCancelable(false)). It is not destructive (the two can be merged again), so no error
+ * colour.
+ * https://raw.githubusercontent.com/LineageOS/android_packages_apps_Contacts/lineage-24.0/src/com/android/contacts/editor/SplitContactConfirmationDialogFragment.java#onCreateDialog
+ */
+@Composable
+private fun SplitContactConfirmationDialog(contacts: Int, onSplitContactConfirmed: () -> Unit, onSplitContactCanceled: () -> Unit) {
+    // The negative button.
+    fun onClick() = onSplitContactCanceled()
+
+    @Composable
+    fun onCreateDialog() {
+        ZoneAlertDialog(
+            onDismissRequest = { onClick() },
+            properties = androidx.compose.ui.window.DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false),
+            title = { Text("Separate into $contacts contacts?") },
+            confirmButton = { BoldButton(filled = true, onClick = onSplitContactConfirmed) { Text("Separate") } },
+            dismissButton = { QuietButton(onClick = { onClick() }) { Text("Cancel") } }
+        )
+    }
+    onCreateDialog()
 }
 
 /** The calls (Dialer), blocking (Dialer), where the contact is saved, separating, deleting. */

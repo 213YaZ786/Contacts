@@ -13,6 +13,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.yaz.contacts.feature.pick.edgeToEdgeBottom
 import com.yaz.contacts.ui.component.FloatingAction
 import com.yaz.contacts.ui.component.FloatingFrame
 import com.yaz.contacts.ui.component.FloatingTop
@@ -38,9 +39,11 @@ fun TabFrame(
     scroll: androidx.compose.foundation.gestures.ScrollableState? = null,
     content: @Composable (PaddingValues) -> Unit
 ) {
+    // Room for the dock at rest; with the keyboard up, the list ends above it instead (the dock stays under it).
+    val bottomInset = edgeToEdgeBottom()
     FloatingFrame(
         scroll = scroll,
-        bottom = 120.dp,
+        bottom = maxOf(120.dp, bottomInset + 8.dp),
         top = {
             FloatingTop(
                 title = title,

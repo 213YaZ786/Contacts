@@ -216,7 +216,7 @@ class ContactStore(private val context: Context, private val scope: CoroutineSco
     private fun readGroups(): List<Group> = runCatching {
         resolver.query(
             Groups.CONTENT_SUMMARY_URI,
-            arrayOf(Groups._ID, Groups.TITLE, Groups.ACCOUNT_TYPE, Groups.ACCOUNT_NAME, Groups.SUMMARY_COUNT, Groups.SYSTEM_ID, Groups.AUTO_ADD),
+            arrayOf(Groups._ID, Groups.TITLE, Groups.ACCOUNT_TYPE, Groups.ACCOUNT_NAME, Groups.SUMMARY_COUNT, Groups.SYSTEM_ID, Groups.AUTO_ADD, Groups.GROUP_IS_READ_ONLY),
             "${Groups.DELETED} = 0", null, null
         )?.use { c ->
             buildList {
@@ -225,11 +225,73 @@ class ContactStore(private val context: Context, private val scope: CoroutineSco
                     if (c.getString(5) != null || c.getInt(6) != 0) continue
                     val title = c.getString(1)?.takeIf { it.isNotBlank() } ?: continue
                     val type = c.getString(2)
-                    add(Group(c.getLong(0), title, if (type == null) "" else "$type/${c.getString(3)}", c.getInt(4)))
+                    // The provider's read only column, as AOSP's GroupMetaData reads it for the label's menu.
+                    add(Group(c.getLong(0), title, if (type == null) "" else "$type/${c.getString(3)}", c.getInt(4), readOnly = c.getInt(7) != 0))
                 }
             }.sortedBy { it.title.lowercase() }
         }
     }.getOrNull().orEmpty()
+
+    /**
+     * The names [account]'s labels have already (a Group's account key, "" for the phone), as AOSP's
+     * GroupNameEditDialogFragment reads them before a new name is taken, by the query of its loader.
+     */
+    suspend fun existingGroups(account: String): Set<String> = withContext(Dispatchers.IO) {
+        val projection = arrayOf(Groups.TITLE, Groups.SYSTEM_ID, Groups.ACCOUNT_TYPE, Groups.SUMMARY_COUNT, Groups.GROUP_IS_READ_ONLY)
+        runCatching {
+            resolver.query(Groups.CONTENT_SUMMARY_URI, projection, getSelection(account), getSelectionArgs(account), null)?.use { onLoadFinished(it) }
+        }.getOrNull().orEmpty()
+    }
+
+    /**
+     * The names, trimmed, system labels included, save Google's empty Friends, Family and Coworkers, which no list shows.
+     * https://raw.githubusercontent.com/LineageOS/android_packages_apps_Contacts/lineage-24.0/src/com/android/contacts/group/GroupNameEditDialogFragment.java#onLoadFinished
+     */
+    private fun onLoadFinished(data: Cursor): Set<String> {
+        val mExistingGroups = HashSet<String>()
+        data.moveToPosition(-1)
+        while (data.moveToNext()) {
+            var title = data.getString(0)
+            // Trim existing group name. When " Group " exists, do not save "Group".
+            if (!title.isNullOrEmpty()) title = title.trim()
+            if (isEmptyFFCGroup(data)) continue
+            title?.let { mExistingGroups.add(it) }
+        }
+        return mExistingGroups
+    }
+
+    /**
+     * The account's labels not deleted; the app keeps no data set apart, so the account is its name and type alone.
+     * https://raw.githubusercontent.com/LineageOS/android_packages_apps_Contacts/lineage-24.0/src/com/android/contacts/group/GroupNameEditDialogFragment.java#getSelection
+     */
+    private fun getSelection(mAccount: String): String {
+        val isNull = mAccount.isEmpty()
+        val builder = StringBuilder()
+        builder.append(Groups.ACCOUNT_NAME).append(if (isNull) " IS NULL " else "=?")
+            .append(" AND ")
+            .append(Groups.ACCOUNT_TYPE).append(if (isNull) " IS NULL " else "=?")
+            .append(" AND ")
+            .append(Groups.DELETED).append("=0")
+        return builder.toString()
+    }
+
+    /**
+     * The name then the type, from the account key "type/name"; none for the phone.
+     * https://raw.githubusercontent.com/LineageOS/android_packages_apps_Contacts/lineage-24.0/src/com/android/contacts/group/GroupNameEditDialogFragment.java#getSelectionArgs
+     */
+    private fun getSelectionArgs(mAccount: String): Array<String>? =
+        if (mAccount.isEmpty()) null else arrayOf(mAccount.substringAfter('/'), mAccount.substringBefore('/'))
+
+    /**
+     * https://raw.githubusercontent.com/LineageOS/android_packages_apps_Contacts/lineage-24.0/src/com/android/contacts/group/GroupUtil.java#isEmptyFFCGroup
+     */
+    private fun isEmptyFFCGroup(cursor: Cursor): Boolean {
+        val systemId = cursor.getString(1)
+        return "com.google" == cursor.getString(2) &&
+            cursor.getInt(4) != 0 &&
+            !systemId.isNullOrEmpty() && systemId in setOf("Friends", "Family", "Coworkers") &&
+            cursor.getInt(3) <= 0
+    }
 
     /**
      * The accounts new contacts can go to: those whose app syncs contacts
