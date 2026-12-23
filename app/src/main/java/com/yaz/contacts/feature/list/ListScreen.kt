@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -180,6 +181,8 @@ fun ListScreen(
     }
     var labelling by remember { mutableStateOf(false) }
     var choosingView by remember { mutableStateOf(false) }
+    // The search row's height, its room kept while choosing: the list stays under the finger, and on Done too.
+    var searchRoom by rememberSaveable { androidx.compose.runtime.mutableIntStateOf(0) }
     // The height of the choosing mode's actions at the bottom, so the list ends above them.
     var selectRoom by remember { mutableStateOf(0.dp) }
     // People saved twice: a red dot on Tidy up until they are merged or set apart.
@@ -281,17 +284,27 @@ fun ListScreen(
                 }
             },
             controls = {
-                if (!selecting && canRead && people.isNotEmpty()) {
-                    Row(
-                        horizontalArrangement = Arrangement.Center,
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = PageGutter, vertical = 6.dp)
-                    ) {
-                        SearchPill(
-                            query, { query = it },
-                            hint = "Search ${people.size} contacts",
-                            modifier = Modifier.widthIn(max = 560.dp).weight(1f, fill = false).fillMaxWidth(),
-                            floating = true
-                        )
+                if (canRead && people.isNotEmpty()) {
+                    val room = with(androidx.compose.ui.platform.LocalDensity.current) { searchRoom.toDp() }
+                    Box(Modifier.fillMaxWidth().heightIn(min = room)) {
+                        // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/animation/animation/src/commonMain/kotlin/androidx/compose/animation/AnimatedVisibility.kt#AnimatedVisibility
+                        androidx.compose.animation.AnimatedVisibility(
+                            visible = !selecting,
+                            enter = androidx.compose.animation.fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()),
+                            exit = androidx.compose.animation.fadeOut(MaterialTheme.motionScheme.fastEffectsSpec())
+                        ) {
+                            Row(
+                                horizontalArrangement = Arrangement.Center,
+                                modifier = Modifier.fillMaxWidth().onSizeChanged { searchRoom = it.height }.padding(horizontal = PageGutter, vertical = 6.dp)
+                            ) {
+                                SearchPill(
+                                    query, { query = it },
+                                    hint = "Search ${people.size} contacts",
+                                    modifier = Modifier.widthIn(max = 560.dp).weight(1f, fill = false).fillMaxWidth(),
+                                    floating = true
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -352,6 +365,12 @@ fun ListScreen(
                         favorites = emptyList(),
                         birthdays = emptyList(),
                         grouped = f != Filter.Recent,
+                        // The rail's room goes by the page before the search, so a search never moves the lines sideways.
+                        railRoom = f != Filter.Recent && when (f) {
+                            Filter.Favorites -> favorites
+                            is Filter.Label -> people.filter { f.id in it.groups }
+                            else -> people
+                        }.size >= RAIL_FROM,
                         lastFirst = settings.lastNameFirst,
                         me = null,
                         onMe = { me?.let { onOpen(it.id) } ?: onMakeMe() },
@@ -458,6 +477,7 @@ private fun PeopleList(
     favorites: List<Contact>,
     birthdays: List<Triple<Contact, Long, Int?>>,
     grouped: Boolean,
+    railRoom: Boolean,
     lastFirst: Boolean,
     me: Contact?,
     onMe: () -> Unit,
@@ -478,7 +498,7 @@ private fun PeopleList(
         LazyColumn(
             state = list,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = PageGutter, end = if (rail) 40.dp else PageGutter, top = padding.calculateTopPadding() + 4.dp, bottom = padding.calculateBottomPadding()),
+            contentPadding = PaddingValues(start = PageGutter, end = if (railRoom) 40.dp else PageGutter, top = padding.calculateTopPadding() + 4.dp, bottom = padding.calculateBottomPadding()),
             verticalArrangement = Arrangement.spacedBy(8.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {

@@ -1010,11 +1010,15 @@ internal fun PhoneNumberInteraction(d: Details) {
     if (phoneList.isEmpty()) return
     // The interaction while its number is asked.
     var interactionType by remember { mutableStateOf<Int?>(null) }
-    fun onClick(type: Int) = startInteraction(phoneList, performAction = { phoneNumber -> performAction(context, phoneNumber, type, isVideoCall = false) }) {
-        interactionType = type
+    val canShowCalls = Reach.canShowCalls(context)
+    fun onClick(type: Int) {
+        // Android's blocked list takes no number: without Dialer it opens at once, with nothing to pick.
+        val numbers = if (type == INTERACTION_BLOCK && !canShowCalls) phoneList.take(1) else phoneList
+        startInteraction(numbers, performAction = { phoneNumber -> performAction(context, phoneNumber, type, isVideoCall = false) }) {
+            interactionType = type
+        }
     }
 
-    val canShowCalls = Reach.canShowCalls(context)
     if (canShowCalls) InfoRow(AppIcons.History, "Calls with them", "In Dialer", onClick = { onClick(INTERACTION_CALLS_WITH) })
     InfoRow(AppIcons.Block, "Block", if (canShowCalls) "In Dialer" else "Android's blocked numbers", onClick = { onClick(INTERACTION_BLOCK) })
     interactionType?.let { PhoneDisambiguationDialog(d, phoneList, it, isVideoCall = false, onDisambigDialogDismissed = { interactionType = null }) }

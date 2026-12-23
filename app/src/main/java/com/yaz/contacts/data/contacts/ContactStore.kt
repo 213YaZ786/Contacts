@@ -69,6 +69,11 @@ class ContactStore(private val context: Context, private val scope: CoroutineSco
     private val _changes = MutableStateFlow(0)
     val changes: StateFlow<Int> = _changes.asStateFlow()
 
+    /** The accounts as last read with the list, so Tidy up has their rows from its first frame. */
+    @Volatile
+    var lastAccounts: List<Account> = emptyList()
+        private set
+
     private var watching = false
     private var pending: Job? = null
 
@@ -101,7 +106,10 @@ class ContactStore(private val context: Context, private val scope: CoroutineSco
     }
 
     private suspend fun load() {
-        val (people, groups) = withContext(Dispatchers.IO) { readAll() to readGroups() }
+        val (people, groups) = withContext(Dispatchers.IO) {
+            lastAccounts = accounts()
+            readAll() to readGroups()
+        }
         _contacts.value = people
         _groups.value = groups
         _changes.value++

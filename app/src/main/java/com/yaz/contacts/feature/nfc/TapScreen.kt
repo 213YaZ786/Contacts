@@ -43,7 +43,9 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -452,7 +454,7 @@ private fun Stage(me: Details?, mePhoto: ImageBitmap?, receiving: Boolean, touch
  * taps, turning on or off over and over, until [done] gives a tick.
  */
 @Composable
-private fun NfcSwitchStep(turnOn: Boolean, done: Boolean, title: String, action: Pair<String, () -> Unit>, modifier: Modifier, other: Pair<String, () -> Unit>? = null) {
+internal fun NfcSwitchStep(turnOn: Boolean, done: Boolean, title: String, action: Pair<String, () -> Unit>, modifier: Modifier, other: Pair<String, () -> Unit>? = null) {
     val accent = MaterialTheme.colorScheme.primary
     val track = MaterialTheme.colorScheme.outlineVariant
     val knob = MaterialTheme.colorScheme.surface
@@ -501,13 +503,13 @@ private fun NfcSwitchStep(turnOn: Boolean, done: Boolean, title: String, action:
         Spacer(Modifier.height(8.dp))
         Text(title, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
         Spacer(Modifier.height(16.dp))
-        if (!done) {
-            BoldButton(onClick = action.second, filled = true) { Text(action.first) }
-            // 8 dp between two buttons, Material 3's spacing for a group of buttons (m3.material.io/components/buttons/specs).
-            other?.let { (label, run) ->
-                Spacer(Modifier.height(8.dp))
-                QuietButton(onClick = run) { Text(label) }
-            }
+        // Done, the buttons keep their room, hidden: the drawing above them stays where it is.
+        val gone = if (done) Modifier.alpha(0f).clearAndSetSemantics {} else Modifier
+        BoldButton(onClick = action.second, filled = true, enabled = !done, modifier = gone) { Text(action.first) }
+        // 8 dp between two buttons, Material 3's spacing for a group of buttons (m3.material.io/components/buttons/specs).
+        other?.let { (label, run) ->
+            Spacer(Modifier.height(8.dp))
+            QuietButton(onClick = run, enabled = !done, modifier = gone) { Text(label) }
         }
     }
 }

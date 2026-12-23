@@ -232,7 +232,7 @@ fun BoxScope.UndoPill(state: UndoState, bottom: androidx.compose.ui.unit.Dp = 24
         visible = shown != null,
         enter = slideInVertically(MaterialTheme.motionScheme.defaultSpatialSpec()) { it } + fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()),
         exit = slideOutVertically(MaterialTheme.motionScheme.fastSpatialSpec()) { it } + fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()),
-        modifier = Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.navigationBars).padding(bottom = bottom, start = PageGutter, end = PageGutter)
+        modifier = Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.navigationBars).padding(bottom = maxOf(bottom, com.yaz.contacts.ui.component.LocalDockPadding.current), start = PageGutter, end = PageGutter)
     ) {
         var last by remember { mutableStateOf<UndoState.Undo?>(null) }
         shown?.let { last = it }

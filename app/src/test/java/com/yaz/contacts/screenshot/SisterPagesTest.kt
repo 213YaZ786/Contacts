@@ -363,6 +363,17 @@ class SisterPagesTest : ScreenshotBase() {
     @Test
     fun thePrivatePageWithOneNumberAsksNothing() = oneNumberForDialer { private(People.arabicDetails) }
 
+    // Without Dialer "Block" opens Android's list: createManageBlockedNumbersIntent takes no number, so with two numbers
+    // nothing is asked.
+    // https://developer.android.com/reference/android/telecom/TelecomManager#createManageBlockedNumbersIntent()
+    // Driven as Compose's testing guide says: https://developer.android.com/develop/ui/compose/testing/apis
+    @Test
+    fun withoutDialerBlockAsksForNoNumber() {
+        contact()
+        press("Block")
+        assertTrue(!shows("Block $name"))
+    }
+
     // Without Dialer the private page says the same words as the contact page.
     @Test
     fun withoutDialerThePrivatePageBlocksThroughAndroid() {

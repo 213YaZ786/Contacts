@@ -103,7 +103,8 @@ fun TidyScreen(
     }
     val duplicates = remember(all) { Duplicates.find(all.orEmpty()) }
     var naming by remember { mutableStateOf(false) }
-    val known by androidx.compose.runtime.produceState(emptyList<Account>()) { value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { store.accounts() } }
+    // From the first frame as the list left them: rows arriving later would push what is under the finger.
+    val known by androidx.compose.runtime.produceState(store.lastAccounts) { value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { store.accounts() } }
 
     val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(onImport) }
     val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/x-vcard")) { uri ->

@@ -29,11 +29,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.yaz.contacts.ui.component.BoldButton
@@ -50,13 +52,20 @@ import com.yaz.contacts.ui.icon.AppIcons
 @Composable
 internal fun FirstImport(padding: PaddingValues, onImportFile: () -> Unit, onImportSim: () -> Unit) {
     val haptics = rememberHaptics()
-    // Centred while it fits; longer (the steps open), it scrolls under the floating panes.
+    // Centred while it fits; longer (the steps open), it scrolls under the floating panes. The centre is that of the
+    // block with its steps folded: a step opens downwards, and nothing above it moves under the finger.
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+    val folded = remember(maxWidth, maxHeight) { intArrayOf(Int.MAX_VALUE) }
     Box(
         Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = maxHeight).padding(padding).padding(horizontal = PageGutter, vertical = 24.dp),
-        contentAlignment = Alignment.Center
+        propagateMinConstraints = true
     ) {
-        Column(Modifier.widthIn(max = 520.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.layout { measurable, constraints ->
+            val block = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0))
+            folded[0] = minOf(folded[0], block.height)
+            val top = ((constraints.minHeight - folded[0]) / 2).coerceAtLeast(0)
+            layout(constraints.maxWidth, maxOf(constraints.minHeight, top + block.height)) { block.place((constraints.maxWidth - block.width) / 2, top) }
+        }.widthIn(max = 520.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
             Icon(AppIcons.Contacts, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(56.dp))
             Spacer(Modifier.height(12.dp))
             Text("No contacts yet", style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
@@ -102,7 +111,8 @@ private fun Steps(title: String, steps: List<String>) {
                 Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                 Icon(AppIcons.ExpandMore, contentDescription = if (open) "Hide the steps" else "Show the steps", modifier = Modifier.graphicsLayer { rotationZ = turn })
             }
-            AnimatedVisibility(open, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+            val motion = MaterialTheme.motionScheme
+            AnimatedVisibility(open, enter = expandVertically(motion.fastSpatialSpec()) + fadeIn(motion.defaultEffectsSpec()), exit = shrinkVertically(motion.fastSpatialSpec()) + fadeOut(motion.fastEffectsSpec())) {
                 Column(Modifier.padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     steps.forEachIndexed { i, step ->
                         Row(verticalAlignment = Alignment.CenterVertically) {

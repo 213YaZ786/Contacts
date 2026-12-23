@@ -5,6 +5,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.remember
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -39,11 +41,13 @@ fun TabFrame(
     scroll: androidx.compose.foundation.gestures.ScrollableState? = null,
     content: @Composable (PaddingValues) -> Unit
 ) {
-    // Room for the dock at rest; with the keyboard up, the list ends above it instead (the dock stays under it).
+    // Room for the dock at rest, the dock itself standing on the navigation bar; with the keyboard up, the list ends
+    // above it instead (the dock stays under it).
     val bottomInset = edgeToEdgeBottom()
+    val navigationBar = androidx.compose.foundation.layout.WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     FloatingFrame(
         scroll = scroll,
-        bottom = maxOf(120.dp, bottomInset + 8.dp),
+        bottom = maxOf(120.dp, navigationBar + com.yaz.contacts.ui.component.DockClearance + 8.dp, bottomInset + 8.dp),
         top = {
             FloatingTop(
                 title = title,

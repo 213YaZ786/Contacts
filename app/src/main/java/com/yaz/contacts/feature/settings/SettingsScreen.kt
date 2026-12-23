@@ -82,17 +82,21 @@ private val ABOUT = SettingsSection("about", "About", AppIcons.Info)
 private val SECTIONS = listOf(CONTACTS, PRIVACY, APPEARANCE, ABOUT)
 
 /**
- * A section's tiles: the switches first, then what opens something. About alone starts with what opens something, so
- * that Guide stays its first tile ahead of the update source switch. Ported from Frontr's sectionTiles
+ * A section's tiles: the switches first, then what opens something. About alone starts with Guide, then the update
+ * source switch. A tile that another setting shows or hides (Pure black, Updates) comes last, so the ones before it
+ * never move under the finger. Ported from Frontr's sectionTiles
  * https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/settings/SettingsScreen.kt#sectionTiles
  */
 private fun sectionTiles(
     which: SettingsSection,
     tiles: Map<SettingsSection, List<SettingsSwitchTile>>,
     actions: Map<SettingsSection, List<SettingsActionTile>>
-): List<SettingsTile> =
-    if (which == ABOUT) actions[which].orEmpty() + tiles[which].orEmpty()
-    else tiles[which].orEmpty() + actions[which].orEmpty()
+): List<SettingsTile> {
+    val all =
+        if (which == ABOUT) actions[which].orEmpty().take(1) + tiles[which].orEmpty() + actions[which].orEmpty().drop(1)
+        else tiles[which].orEmpty() + actions[which].orEmpty()
+    return all.sortedBy { it.id == "black" || it.id == "updates" }
+}
 
 /**
  * Settings as tiles, rebuilt on Modules' SettingsTiles the way SMS's SettingsScreen is (SettingsScreen.kt in

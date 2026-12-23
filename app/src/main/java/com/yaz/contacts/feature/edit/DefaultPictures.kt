@@ -75,13 +75,19 @@ fun PictureChoice(onPhotos: () -> Unit, onPicked: (Bitmap) -> Unit, onDismiss: (
                     }
                 }
                 val files = groups.getOrNull(tab)?.second.orEmpty()
+                // Every kind as tall as the fullest: the window keeps its size, and the tabs stay under the finger.
+                val room = List((groups.maxOfOrNull { it.second.size } ?: 0) - files.size) { "room $it" }
                 LazyVerticalGrid(
                     columns = GridCells.Adaptive(64.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier.heightIn(max = 380.dp)
                 ) {
-                    items(files, key = { it }) { name ->
+                    items(files + room, key = { it }) { name ->
+                        if (name in room) {
+                            Box(Modifier.fillMaxWidth().aspectRatio(1f))
+                            return@items
+                        }
                         val thumb by produceState<ImageBitmap?>(null, name) { value = withContext(Dispatchers.IO) { load(context, name)?.asImageBitmap() } }
                         Box(
                             Modifier.fillMaxWidth().aspectRatio(1f).clip(CircleShape).clickable(onClickLabel = name.substringAfter('_').substringBefore('.')) {

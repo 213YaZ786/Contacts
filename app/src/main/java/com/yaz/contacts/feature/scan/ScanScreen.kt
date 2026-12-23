@@ -14,6 +14,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.aspectRatio
@@ -96,7 +97,10 @@ fun ScanScreen(onBack: () -> Unit, onCard: (String) -> Unit) {
             return@FloatingFrame
         }
         Box(Modifier.fillMaxSize()) {
-            Camera(onText = { found(it) })
+            // White is for the camera's picture alone: until there is one, the scheme's own colours over the app's ground.
+            var picture by remember { mutableStateOf(false) }
+            val frame = if (picture) Color.White.copy(alpha = 0.9f) else MaterialTheme.colorScheme.outline
+            Camera(onText = { found(it) }, onPicture = { picture = true })
             // A square to aim with, breathing gently: its size springs in and out on the theme's slow spatial spec (Suite U19).
             val aim = remember { androidx.compose.animation.core.Animatable(1f) }
             val breathe = MaterialTheme.motionScheme.slowSpatialSpec<Float>()
@@ -109,16 +113,16 @@ fun ScanScreen(onBack: () -> Unit, onCard: (String) -> Unit) {
             Canvas(Modifier.align(Alignment.Center).widthIn(max = 320.dp).fillMaxWidth(0.7f).aspectRatio(1f)) {
                 val side = size.minDimension * aim.value
                 val o = Offset((size.width - side) / 2f, (size.height - side) / 2f)
-                drawRoundRect(Color.White.copy(alpha = 0.9f), o, Size(side, side), CornerRadius(28.dp.toPx()), style = Stroke(3.dp.toPx()))
+                drawRoundRect(frame, o, Size(side, side), CornerRadius(28.dp.toPx()), style = Stroke(3.dp.toPx()))
             }
             // The hint does nothing, so it is plain text on the picture, no pane; a soft shadow
             // to read on any picture (https://developer.android.com/develop/ui/compose/text/style-text#add-shadow).
             Text(
                 if (wrong) "Not a contact's QR code" else "Point at their QR code",
-                style = MaterialTheme.typography.bodyLarge.copy(shadow = Shadow(Color.Black.copy(alpha = 0.7f), Offset(0f, 2f), 8f)),
-                color = Color.White,
+                style = MaterialTheme.typography.bodyLarge.copy(shadow = if (picture) Shadow(Color.Black.copy(alpha = 0.7f), Offset(0f, 2f), 8f) else null),
+                color = if (picture) Color.White else MaterialTheme.colorScheme.onBackground,
                 textAlign = TextAlign.Center,
-                modifier = Modifier.align(Alignment.BottomCenter).padding(24.dp).widthIn(max = 420.dp)
+                modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(24.dp).widthIn(max = 420.dp)
             )
             if (wrong) LaunchedEffect(Unit) {
                 kotlinx.coroutines.delay(2500)
@@ -130,7 +134,7 @@ fun ScanScreen(onBack: () -> Unit, onCard: (String) -> Unit) {
 
 /** The back camera's picture on the screen, each frame looked at for a QR code. */
 @Composable
-private fun Camera(onText: (String) -> Unit) {
+private fun Camera(onText: (String) -> Unit, onPicture: () -> Unit) {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
     var request by remember { mutableStateOf<SurfaceRequest?>(null) }
@@ -146,7 +150,7 @@ private fun Camera(onText: (String) -> Unit) {
         future.addListener({
             val p = runCatching { future.get() }.getOrNull() ?: return@addListener
             provider = p
-            val preview = Preview.Builder().build().apply { setSurfaceProvider { request = it } }
+            val preview = Preview.Builder().build().apply { setSurfaceProvider { request = it; onPicture() } }
             val analysis = ImageAnalysis.Builder().setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).build()
             analysis.setAnalyzer(executor) { image ->
                 runCatching {

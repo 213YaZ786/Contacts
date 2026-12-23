@@ -15,7 +15,10 @@ import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -130,7 +133,12 @@ fun ContactsApp(start: String, finish: ((Intent?) -> Unit)? = null, then: androi
     Scaffold(containerColor = Color.Transparent, contentColor = MaterialTheme.colorScheme.onBackground) { _ ->
         Box(Modifier.fillMaxSize()) {
             ContactsNavHost(navController, start, finish)
-            UndoPill(rememberUndo())
+            // Over the list the pill clears the dock, as Frontr gives its screens the dock's clearance:
+            // https://raw.githubusercontent.com/213YaZ786/Frontr/main/app/src/main/java/com/frontr/app/navigation/FrontrApp.kt#L506-L527
+            val onList = navController.currentBackStackEntryAsState().value?.destination?.route == Routes.LIST
+            CompositionLocalProvider(com.yaz.contacts.ui.component.LocalDockPadding provides if (onList) com.yaz.contacts.ui.component.DockClearance else 0.dp) {
+                UndoPill(rememberUndo())
+            }
         }
     }
 }
@@ -454,8 +462,10 @@ private fun Main(onOpen: (Long) -> Unit, onMakeMe: () -> Unit, onEdit: (Long) ->
             }
         }
         CompositionLocalProvider(LocalGlassBackdrop provides backdrop.takeIf { look != null }) {
-            // Above the sections' pill at the bottom of the list.
-            MovableAddButton(onClick = onAdd, above = com.yaz.contacts.ui.component.DockClearance)
+            // Above the sections' pill at the bottom of the list; side by side, over the list alone, never the person.
+            Box(if (wide) Modifier.fillMaxWidth(0.42f).fillMaxHeight() else Modifier.fillMaxSize()) {
+                MovableAddButton(onClick = onAdd, above = com.yaz.contacts.ui.component.DockClearance)
+            }
         }
         // The guide stays drawn while the app opens from the Start button outward. Not saved: a turn of the screen ends it.
         // Ported from FrontrApp's MainTabs, its guide overlay and closeWelcome:
@@ -524,7 +534,8 @@ private fun MovableAddButton(onClick: () -> Unit, above: Dp) {
         val side = with(density) { ButtonSize.toPx() }
         val roomX = (constraints.maxWidth - side).coerceAtLeast(0f)
         val roomY = (constraints.maxHeight - side).coerceAtLeast(0f)
-        val usual = with(density) { Offset(roomX - 8.dp.toPx(), roomY - above.toPx()) }
+        // Inside the letter rail's 40 dp at the list's edge (12 dp of it this box's own padding), so it covers no letter.
+        val usual = with(density) { Offset(roomX - 28.dp.toPx(), roomY - above.toPx()) }
         // A place saved before the pill at the bottom came stays above it.
         val saved = (if (settings.addX >= 0f) Offset(settings.addX * roomX, settings.addY * roomY) else null)?.let { Offset(it.x, minOf(it.y, usual.y)) }
         var dragging by remember { mutableStateOf<Offset?>(null) }

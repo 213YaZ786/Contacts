@@ -70,12 +70,15 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.ImeAction
@@ -274,6 +277,8 @@ fun EditorScreen(
     }
 
     val pageScroll = rememberScrollState()
+    // The page's full scroll when "More fields" was tapped, -1 when nothing is held in place.
+    val heldAt = remember { intArrayOf(-1) }
     // The title bare and pinned, no Close or tick in a bar: Cancel and Save are two buttons at the bottom, above the
     // keyboard, in the thumb's reach, Save filled (Frontr's point 55, Suite U10). Cancel asks before losing a change,
     // as Close did; the system back asks nothing more than before.
@@ -314,6 +319,18 @@ fun EditorScreen(
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier.fillMaxSize().imePadding().padding(bottom = if (keyboardUp) buttonsRoom.value else 0.dp)
+                // "More fields" arrive above the reader's place: the page scrolls by what they add, within the same
+                // measure, so what is under the finger stays; the reader's own scroll ends it.
+                // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/foundation/foundation/src/commonMain/kotlin/androidx/compose/foundation/Scroll.kt#dispatchRawDelta
+                .layout { measurable, constraints ->
+                    val placeable = measurable.measure(constraints)
+                    if (pageScroll.isScrollInProgress) heldAt[0] = -1
+                    if (heldAt[0] >= 0) androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation {
+                        pageScroll.dispatchRawDelta((pageScroll.maxValue - heldAt[0]).toFloat())
+                        heldAt[0] = pageScroll.maxValue
+                    }
+                    layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+                }
                 .verticalScroll(pageScroll).padding(horizontal = PageGutter)
         ) {
             Spacer(Modifier.height(padding.calculateTopPadding() + 8.dp))
@@ -332,13 +349,17 @@ fun EditorScreen(
                     Box(contentAlignment = Alignment.Center) { Icon(AppIcons.AddPhoto, "Choose a picture", modifier = Modifier.size(20.dp)) }
                 }
             }
-            // A read only raw contact's photo is shown, never taken away.
-            if (updatedPhotos != null || (!photoRemoved && d.photo != null && !d.readOnly)) {
-                QuietButton(onClick = {
+            // A read only raw contact's photo is shown, never taken away. With nothing to take away the button keeps
+            // its room, hidden: a photo chosen or removed never moves the fields.
+            val removable = updatedPhotos != null || (!photoRemoved && d.photo != null && !d.readOnly)
+            QuietButton(
+                onClick = {
                     removePhoto()
                     photoRemoved = original?.photo != null && !d.readOnly
-                }) { Text("Remove photo") }
-            }
+                },
+                enabled = removable,
+                modifier = if (removable) Modifier else Modifier.alpha(0f).clearAndSetSemantics {}
+            ) { Text("Remove photo") }
             Spacer(Modifier.height(8.dp))
             // Where a new contact is saved; an existing one stays where it is.
             if (original == null && accounts.size > 1 && !me) {
@@ -393,12 +414,21 @@ fun EditorScreen(
             Group("Notes") {
                 Input(d.note?.value.orEmpty(), "Notes", single = false, sentences = true) { v -> edit { it.copy(note = (it.note ?: Labelled(kind = 0, value = "")).copy(value = v)) } }
             }
-            if (!more) {
-                QuietButton(onClick = {
+            // Once tapped it keeps its room, hidden: nothing under it closes up.
+            QuietButton(
+                onClick = {
                     haptics.tick()
+                    heldAt[0] = pageScroll.maxValue
                     more = true
-                }, modifier = Modifier.padding(top = 8.dp)) { Text("More fields") }
-            }
+                    // The fields are in within a second: after it, a keyboard or a longer note scrolls as ever.
+                    scope.launch {
+                        kotlinx.coroutines.delay(1_000)
+                        heldAt[0] = -1
+                    }
+                },
+                enabled = !more,
+                modifier = Modifier.padding(top = 8.dp).then(if (more) Modifier.alpha(0f).clearAndSetSemantics {} else Modifier)
+            ) { Text("More fields") }
             // The last field stays above Cancel and Save (with the keyboard up the viewport already ends above them).
             Spacer(Modifier.height(32.dp + if (keyboardUp) 0.dp else buttonsRoom.value))
             Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
