@@ -34,7 +34,6 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.CustomAccessibilityAction
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
@@ -56,14 +55,14 @@ import kotlin.math.roundToInt
  * slides along it and the list jumps from letter to letter, a tick each,
  * the letter large beside the finger. The letters keep their 14 sp: when the
  * room is shorter than all of them, letters are hidden by halves from the
- * middle, a divider in their place, the first and last kept, and the finger's
- * place maps onto every letter, hidden ones included (requests.md point 7).
+ * middle, no divider drawn in their place, the first and last kept, and the
+ * finger's place maps onto every letter, hidden ones included (requests.md point 7).
  *
  * Ported from index-scrollbar (MIT, Copyright (c) 2018),
  * https://github.com/mooalot/index-scrollbar/blob/main/src/components/index-scrollbar/index-scrollbar.tsx#checkVisibleLetters
  * with its getNumHiddenHalves, isValid, setLetterFromCoordinates, getClosestValidLetterIndex, focusEvent and focusEnd
- * below, and its stylesheet's container (the items spread with space-between, each label centred on its place, so a
- * divider costs no room of its own) in the Layout at the end:
+ * below, and its stylesheet's container (the items spread with space-between, each label centred on its place) in the
+ * Layout at the end:
  * https://github.com/mooalot/index-scrollbar/blob/main/src/components/index-scrollbar/index-scrollbar.scss
  * not ported: componentDidLoad, disconnectedCallback, focusEventHandler, focusEndHandler (the DOM's resize observer
  * and listeners: BoxWithConstraints gives the room and pointerInput the touches, both gone with the rail)
@@ -109,8 +108,9 @@ fun LetterRail(
         }
         // The container's room: the source's clientHeight.
         val height = if (constraints.hasBoundedHeight) (constraints.maxHeight - 2 * padding).toFloat() else Float.POSITIVE_INFINITY
+        // The source's overflowDivider set to null: hidden letters leave no mark (no middle dot on a page).
         val shown = remember(letters, validLetters, height, letterSize, letterSpacing) {
-            checkVisibleLetters(letters, height, letterSize, letterSpacing.toFloat(), validLetters, prioritizeHidingInvalidLetters = true)
+            checkVisibleLetters(letters, height, letterSize, letterSpacing.toFloat(), validLetters, prioritizeHidingInvalidLetters = true, overflowDivider = null)
         }
         val visibleLetters = shown.visibleLetters
         val lettersShortened = shown.lettersShortened
@@ -200,7 +200,7 @@ fun LetterRail(
                 Layout(
                     content = {
                         visibleLetters.forEachIndexed { i, letter ->
-                            val disabled = disableInvalidLetters && !isValid(letter, validLetters, OVERFLOW_DIVIDER)
+                            val disabled = disableInvalidLetters && !isValid(letter, validLetters, null)
                             Text(
                                 letter,
                                 style = style,
@@ -208,9 +208,8 @@ fun LetterRail(
                                 color = if (i == visualLetterIndex) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier
                                     .padding(vertical = 1.dp)
-                                    // The stylesheet's .letter-disabled; a divider is no letter for TalkBack.
+                                    // The stylesheet's .letter-disabled.
                                     .then(if (disabled) Modifier.alpha(0.3f) else Modifier)
-                                    .then(if (letter == OVERFLOW_DIVIDER) Modifier.clearAndSetSemantics {} else Modifier)
                             )
                         }
                     },

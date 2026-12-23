@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -109,6 +110,7 @@ import com.yaz.contacts.ui.component.ContactAvatar
 import com.yaz.contacts.ui.component.FloatingFrame
 import com.yaz.contacts.ui.component.FloatingPane
 import com.yaz.contacts.ui.component.FloatingTop
+import com.yaz.contacts.ui.component.softBottomEdge
 import com.yaz.contacts.ui.component.LoadingMark
 import com.yaz.contacts.ui.component.ZoneAlertDialog
 import com.yaz.contacts.ui.component.ZoneSurface
@@ -320,6 +322,7 @@ fun EditorScreen(
         // https://github.com/LineageOS/android_packages_apps_Contacts/blob/lineage-24.0/src/com/android/contacts/MoreContactUtils.java#setupEdgeToEdge
         // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/foundation/foundation-layout/src/androidMain/kotlin/androidx/compose/foundation/layout/WindowInsetsPadding.android.kt#imePadding
         val keyboardUp = WindowInsets.isImeVisible
+        val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier.fillMaxSize().imePadding().padding(bottom = if (keyboardUp) buttonsRoom.value else 0.dp)
@@ -335,6 +338,11 @@ fun EditorScreen(
                     }
                     layout(placeable.width, placeable.height) { placeable.place(0, 0) }
                 }
+                // Fields fade while more lie below, gone from the top edge of Cancel and Save down (their room less the
+                // 16 dp above them): the kit's softBottomEdge. With the keyboard up the viewport already ends above the
+                // buttons, so the fade is at its own edge.
+                // https://raw.githubusercontent.com/android/snippets/main/compose/snippets/src/main/java/com/example/compose/snippets/graphics/GraphicsModifiersSnippets.kt#FadedEdgeBox
+                .softBottomEdge({ if (keyboardUp) 0.dp else buttonsRoom.value - 16.dp + navBottom }, { if (pageScroll.canScrollForward) 1f else 0f })
                 .verticalScroll(pageScroll).padding(horizontal = PageGutter)
         ) {
             Spacer(Modifier.height(padding.calculateTopPadding() + 8.dp))

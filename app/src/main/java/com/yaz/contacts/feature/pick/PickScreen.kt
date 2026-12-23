@@ -34,6 +34,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.yaz.contacts.core.contacts.Contact
 import com.yaz.contacts.core.contacts.Contacts
 import com.yaz.contacts.core.contacts.Field
@@ -44,7 +45,10 @@ import com.yaz.contacts.data.settings.SettingsStore
 import com.yaz.contacts.feature.common.PageButtons
 import com.yaz.contacts.feature.common.PageButtonsRoom
 import com.yaz.contacts.feature.common.PersonLine
+import com.yaz.contacts.feature.main.SetupStep
 import com.yaz.contacts.feature.main.SetupZone
+import com.yaz.contacts.feature.main.rememberSetup
+import com.yaz.contacts.ui.component.softBottomEdge
 import com.yaz.contacts.ui.component.BoldButton
 import com.yaz.contacts.ui.component.EmptyZone
 import com.yaz.contacts.ui.component.FloatingFrame
@@ -78,7 +82,14 @@ fun PickScreen(
     val settings by settingsStore.settings.collectAsState()
     val stored by store.contacts.collectAsState()
     val all = everyone ?: stored
-    LaunchedEffect(Unit) { store.refresh() }
+    // Read again on coming back, as the list does: the permission may have been given meanwhile.
+    var canRead by remember { mutableStateOf(store.canRead()) }
+    LifecycleResumeEffect(Unit) {
+        canRead = store.canRead()
+        store.refresh()
+        onPauseOrDispose { }
+    }
+    val setup = rememberSetup()
     val context = LocalContext.current
     val haptics = rememberHaptics()
     var query by rememberSaveable { mutableStateOf("") }
@@ -124,7 +135,11 @@ fun PickScreen(
     ) { padding ->
         val list = shown
         when {
-            !store.canRead() -> Unit
+            // Refused: said once the setup card no longer asks, with its way back.
+            !canRead -> if (setup.cardStep != SetupStep.CONTACTS) EmptyZone(
+                title = "Contacts not allowed", message = "", icon = AppIcons.Contacts, modifier = Modifier.fillMaxSize().padding(padding),
+                actionLabel = "Allow", onAction = { setup.run(SetupStep.CONTACTS) }
+            )
             list == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { LoadingMark(size = 72.dp) }
             list.isEmpty() -> EmptyZone(title = "No one to pick", message = "", icon = AppIcons.Search, modifier = Modifier.fillMaxSize().padding(padding))
             else -> LazyColumn(
@@ -132,7 +147,10 @@ fun PickScreen(
                 contentPadding = PaddingValues(start = PageGutter, end = PageGutter, top = padding.calculateTopPadding() + 4.dp, bottom = padding.calculateBottomPadding()),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.fillMaxSize()
+                // Rows fade while more lie below, gone from Cancel's top edge down (the room less the 16 dp above it):
+                // the kit's softBottomEdge.
+                // https://raw.githubusercontent.com/android/snippets/main/compose/snippets/src/main/java/com/example/compose/snippets/graphics/GraphicsModifiersSnippets.kt#FadedEdgeBox
+                modifier = Modifier.fillMaxSize().softBottomEdge({ buttonsRoom.value - 16.dp + bottomInset }, { if (listState.canScrollForward) 1f else 0f })
             ) {
                 items(list, key = { it.id }) { c ->
                     PersonLine(

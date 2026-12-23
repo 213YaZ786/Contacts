@@ -27,7 +27,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -39,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.yaz.contacts.core.contacts.Contacts
 import com.yaz.contacts.core.contacts.Details
 import com.yaz.contacts.core.dial.Numbers
@@ -48,8 +48,12 @@ import com.yaz.contacts.feature.common.LineWidth
 import com.yaz.contacts.feature.common.PageButtons
 import com.yaz.contacts.feature.common.PageButtonsRoom
 import com.yaz.contacts.feature.common.PersonLine
+import com.yaz.contacts.feature.main.SetupStep
 import com.yaz.contacts.feature.main.SetupZone
+import com.yaz.contacts.feature.main.rememberSetup
 import com.yaz.contacts.ui.component.BoldButton
+import com.yaz.contacts.ui.component.EmptyZone
+import com.yaz.contacts.ui.component.softBottomEdge
 import com.yaz.contacts.ui.component.FloatingFrame
 import com.yaz.contacts.ui.component.FloatingTop
 import com.yaz.contacts.ui.component.LoadingMark
@@ -88,7 +92,14 @@ fun ChooseScreen(
     val settings by settingsStore.settings.collectAsState()
     val stored by store.contacts.collectAsState()
     val all = everyone ?: stored
-    LaunchedEffect(Unit) { store.refresh() }
+    // Read again on coming back, as the list does: the permission may have been given meanwhile.
+    var canRead by remember { mutableStateOf(store.canRead()) }
+    LifecycleResumeEffect(Unit) {
+        canRead = store.canRead()
+        store.refresh()
+        onPauseOrDispose { }
+    }
+    val setup = rememberSetup()
     val context = LocalContext.current
     val haptics = rememberHaptics()
     var query by rememberSaveable { mutableStateOf("") }
@@ -125,7 +136,10 @@ fun ChooseScreen(
             contentPadding = PaddingValues(start = PageGutter, end = PageGutter, top = padding.calculateTopPadding() + 4.dp, bottom = padding.calculateBottomPadding()),
             verticalArrangement = Arrangement.spacedBy(8.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.fillMaxSize()
+            // Rows fade while more lie below, gone from Cancel's top edge down (the room less the 16 dp above it):
+            // the kit's softBottomEdge.
+            // https://raw.githubusercontent.com/android/snippets/main/compose/snippets/src/main/java/com/example/compose/snippets/graphics/GraphicsModifiersSnippets.kt#FadedEdgeBox
+            modifier = Modifier.fillMaxSize().softBottomEdge({ buttonsRoom.value - 16.dp + bottomInset }, { if (listState.canScrollForward) 1f else 0f })
         ) {
             // The usual case first and clearly: a new person, in a large filled card.
             item(key = "new") {
@@ -156,8 +170,8 @@ fun ChooseScreen(
                     }
                 }
             }
-            // Then, apart: the people already saved, to give them this number too.
-            item(key = "existing") {
+            // Then, apart: the people already saved, to give them this number too; no heading while they cannot be read.
+            if (list != null || canRead) item(key = "existing") {
                 Text(
                     "Someone already saved",
                     style = MaterialTheme.typography.titleSmall,
@@ -166,6 +180,10 @@ fun ChooseScreen(
                 )
             }
             when {
+                // Refused: said once the setup card no longer asks, with its way back.
+                list == null && !canRead -> if (setup.cardStep != SetupStep.CONTACTS) item(key = "refused") {
+                    EmptyZone(title = "Contacts not allowed", message = "", icon = AppIcons.Contacts, actionLabel = "Allow", onAction = { setup.run(SetupStep.CONTACTS) })
+                }
                 list == null -> item { Box(Modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) { LoadingMark(size = 56.dp) } }
                 else -> items(list, key = { it.id }) { c ->
                     PersonLine(

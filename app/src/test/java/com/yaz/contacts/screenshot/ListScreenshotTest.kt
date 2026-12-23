@@ -62,10 +62,20 @@ class ListScreenshotTest : ScreenshotBase() {
     @Test
     fun favoritesEmpty() = list("list_favorites_empty", People.quiet, tab = "Favorites")
 
-    // The contacts permission refused.
+    // Contacts not allowed yet: the setup card asks.
     @Test
     fun notAllowed() = capture("list_not_allowed") {
         ListScreen(onOpen = {}, onOpenPrivate = {}, onMakeMe = {}, onOpenSettings = {}, onOpenTidy = {}, all = People.everyone)
+    }
+
+    // "Don't allow" tapped on that card, the preference it writes set as Android's guide writes one
+    // (https://developer.android.com/training/data-storage/shared-preferences): said on the page, with its way back.
+    @Test
+    fun refused() {
+        compose.activity.getSharedPreferences("setup", android.content.Context.MODE_PRIVATE).edit().putBoolean("refused_CONTACTS", true).commit()
+        capture("list_refused") {
+            ListScreen(onOpen = {}, onOpenPrivate = {}, onMakeMe = {}, onOpenSettings = {}, onOpenTidy = {}, all = People.everyone)
+        }
     }
 
     @Test

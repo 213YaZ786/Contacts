@@ -1,14 +1,19 @@
 package com.yaz.contacts.feature.tidy
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
 import com.yaz.contacts.ui.component.BoldButton
 import com.yaz.contacts.ui.component.GlassCheck
 import com.yaz.contacts.ui.component.QuietButton
@@ -95,6 +100,12 @@ fun UndoScreen(
                     photo = null,
                     subtitle = if (reading == at) "Comparing with now…" else null,
                     starred = false,
+                    // A day is no person: the history glyph in a disc the face's size, never the weekday's initial.
+                    leadingContent = {
+                        Box(Modifier.size(44.dp).background(MaterialTheme.colorScheme.primaryContainer, CircleShape), contentAlignment = Alignment.Center) {
+                            Icon(AppIcons.History, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
+                        }
+                    },
                     onOpen = {
                         if (reading != null) return@PersonLine
                         reading = at

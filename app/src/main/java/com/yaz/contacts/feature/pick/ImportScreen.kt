@@ -49,6 +49,9 @@ import com.yaz.contacts.feature.common.PageButtons
 import com.yaz.contacts.feature.common.PageButtonsRoom
 import com.yaz.contacts.feature.common.PersonLine
 import com.yaz.contacts.feature.contact.accountLabel
+import com.yaz.contacts.feature.main.SetupStep
+import com.yaz.contacts.feature.main.rememberSetup
+import com.yaz.contacts.ui.component.softBottomEdge
 import com.yaz.contacts.ui.component.BoldButton
 import com.yaz.contacts.ui.component.EmptyZone
 import com.yaz.contacts.ui.component.FloatingFrame
@@ -189,8 +192,10 @@ fun ImportScreen(
     // Why no card shows, said on the page; Try again reads the file once more.
     var error by remember { mutableStateOf<ImportError?>(null) }
     var attempt by remember { mutableIntStateOf(0) }
+    // No setup card here: Save asks for contacts when they are refused, and the accounts are read again once allowed.
+    val setup = rememberSetup()
 
-    LaunchedEffect(source, text, attempt) {
+    LaunchedEffect(source, text, attempt, store.canWrite()) {
         cards = null
         error = null
         accounts = store.accounts()
@@ -230,7 +235,8 @@ fun ImportScreen(
                     Text("${running.currentCount} of ${running.totalCount}", style = MaterialTheme.typography.bodyMedium)
                 } else {
                     if (list.isNotEmpty()) BoldButton(filled = true, enabled = chosen.isNotEmpty(), onClick = {
-                        started = imports.start(chosen.sorted().map { list[it] }, account, inPerson)
+                        if (store.canWrite()) started = imports.start(chosen.sorted().map { list[it] }, account, inPerson)
+                        else setup.run(SetupStep.CONTACTS)
                     }) { Text(if (chosen.size == 1) "Save contact" else "Save ${chosen.size} contacts") }
                     BoldButton(onClick = onClose) { Text("Cancel") }
                 }
@@ -266,7 +272,10 @@ fun ImportScreen(
                 contentPadding = PaddingValues(start = PageGutter, end = PageGutter, top = padding.calculateTopPadding() + 4.dp, bottom = 24.dp + buttonsRoom.value + navBottom),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.fillMaxSize()
+                // Rows fade while more lie below, gone from the buttons' top edge down (the room less the 16 dp above them):
+                // the kit's softBottomEdge.
+                // https://raw.githubusercontent.com/android/snippets/main/compose/snippets/src/main/java/com/example/compose/snippets/graphics/GraphicsModifiersSnippets.kt#FadedEdgeBox
+                modifier = Modifier.fillMaxSize().softBottomEdge({ buttonsRoom.value - 16.dp + navBottom }, { if (listState.canScrollForward) 1f else 0f })
             ) {
                 itemsIndexed(list) { i, card ->
                     PersonLine(

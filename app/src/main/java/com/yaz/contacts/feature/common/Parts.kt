@@ -68,6 +68,12 @@ import kotlinx.coroutines.launch
 val LineWidth = 640.dp
 
 /**
+ * The name of a contact that has none, as the model's list shows its missing_name; the contact's page says the same.
+ * https://raw.githubusercontent.com/LineageOS/android_packages_apps_Contacts/lineage-24.0/src/com/android/contacts/list/ContactListAdapter.java#mUnknownNameText
+ */
+private const val mUnknownNameText = "No name"
+
+/**
  * A person in a list: their face, their name, one line under it, the star;
  * a tap opens them, a long press offers the rest. [selected] marks it in a
  * choice of several.
@@ -84,6 +90,9 @@ fun PersonLine(
     selected: Boolean = false,
     onLongPress: (() -> Unit)? = null,
     look: com.yaz.contacts.core.contacts.Look? = null,
+    // What stands at the line's start when it is not a person's face: Material 3's ListItem slot.
+    // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/ListItem.kt#ListItem
+    leadingContent: (@Composable () -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null
 ) {
     val haptics = rememberHaptics()
@@ -105,7 +114,7 @@ fun PersonLine(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 14.dp, end = 12.dp, top = 10.dp, bottom = 10.dp)) {
             Box {
-                ContactAvatar(name, photo, 44.dp, look = look?.forAvatar())
+                if (leadingContent != null) leadingContent() else ContactAvatar(name, photo, 44.dp, look = look?.forAvatar())
                 if (selected) {
                     Box(Modifier.align(Alignment.BottomEnd).size(18.dp).clip(CircleShape).graphicsLayer { }, contentAlignment = Alignment.Center) {
                         Icon(AppIcons.CheckCircle, contentDescription = "Selected", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
@@ -115,7 +124,7 @@ fun PersonLine(
             Column(Modifier.weight(1f).padding(start = 14.dp)) {
                 // The name wraps and the line grows with it; the star keeps its room at the end of the first line.
                 Row(verticalAlignment = Alignment.Top) {
-                    WrappedName(name, MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f, fill = false))
+                    WrappedName(name.ifBlank { mUnknownNameText }, MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f, fill = false))
                     if (starred) {
                         Spacer(Modifier.width(6.dp))
                         Icon(AppIcons.Star, contentDescription = "Favorite", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 2.dp).size(16.dp))

@@ -32,19 +32,9 @@ import com.yaz.contacts.ui.component.BoldButton
 import com.yaz.contacts.ui.component.PageGutter
 
 /** What Contacts needs before it can show and keep people. */
-internal enum class SetupStep(val title: String, val message: String, val action: String, val refuse: String) {
-    CONTACTS(
-        "Allow contacts",
-        "To show, add and change the people on this phone. They stay on the phone and in your accounts.",
-        "Allow",
-        "Don't allow"
-    ),
-    NOTIFICATIONS(
-        "Allow notifications",
-        "To see a new version download, then restart it with a tap.",
-        "Allow",
-        "Don't allow"
-    )
+internal enum class SetupStep(val title: String, val action: String, val refuse: String) {
+    CONTACTS("Allow contacts", "Allow", "Don't allow"),
+    NOTIFICATIONS("Allow notifications", "Allow", "Don't allow")
 }
 
 /**
@@ -111,7 +101,6 @@ fun SetupZone(modifier: Modifier = Modifier) {
     ) {
         // Every title in the accent (the user, 2026-10-31), as Modules' SettingsSectionTitle.
         Text(step.title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary, textAlign = TextAlign.Center)
-        Text(step.message, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
         Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             BoldButton(filled = false, onClick = { setup.refuse(step) }) { Text(step.refuse) }
             BoldButton(filled = true, onClick = { setup.run(step) }) { Text(step.action) }

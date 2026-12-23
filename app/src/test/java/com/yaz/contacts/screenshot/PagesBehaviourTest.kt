@@ -42,6 +42,7 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollTo
@@ -250,6 +251,52 @@ class PagesBehaviourTest : ScreenshotBase() {
         val cancel = compose.onNodeWithText("Cancel").fetchSemanticsNode().boundsInRoot
         assertTrue("Cancel under the keyboard", cancel.bottom <= composeView().height - KEYBOARD)
         assertTrue("The last row ends at $end, Cancel starts at ${cancel.top}", end <= cancel.top)
+    }
+
+    // Contacts not allowed: while the setup card asks, the page says nothing more; once refused there, "Allow" asks.
+    // The request read as Robolectric's own test reads it:
+    // https://github.com/robolectric/robolectric/blob/master/robolectric/src/test/java/org/robolectric/shadows/ShadowActivityTest.java#getPermission_shouldReturnRequestedPermissions
+    private fun refusedThenAllow(page: @Composable () -> Unit) {
+        shadowOf(compose.activity.application).denyPermissions(Manifest.permission.READ_CONTACTS, Manifest.permission.WRITE_CONTACTS)
+        setContent(page)
+        assertTrue("No setup card", shows("Allow contacts"))
+        assertFalse("A second title beside the card", shows("Contacts not allowed"))
+        assertFalse("A heading over people who cannot be read", shows("Someone already saved"))
+        press("Don't allow")
+        assertTrue("No way back after the refusal", shows("Contacts not allowed"))
+        // The list's pager keeps a page on each side, each saying it: any of them asks.
+        press(compose.onAllNodesWithText("Allow").onFirst())
+        val request = shadowOf(compose.activity).lastRequestedPermission
+        assertTrue("Allow asked nothing", Manifest.permission.READ_CONTACTS in request.requestedPermissions)
+    }
+
+    @Test
+    fun theRefusedListHasItsWayBack() = refusedThenAllow { ListScreen(onOpen = {}, onOpenPrivate = {}, onMakeMe = {}, onOpenSettings = {}, onOpenTidy = {}) }
+
+    @Test
+    fun theRefusedPickerHasItsWayBack() = refusedThenAllow { PickScreen(kind = PickKind.CONTACT, title = "Choose a contact", onClose = {}, onPicked = {}) }
+
+    @Test
+    fun theRefusedChooserHasItsWayBack() = refusedThenAllow { ChooseScreen(adding = null, onClose = {}, onNew = {}, onExisting = {}) }
+
+    // The import page has no setup card: Save itself asks. Read as above:
+    // https://github.com/robolectric/robolectric/blob/master/robolectric/src/test/java/org/robolectric/shadows/ShadowActivityTest.java#getPermission_shouldReturnRequestedPermissions
+    @Test
+    fun aRefusedImportAsksOnSave() {
+        shadowOf(compose.activity.application).denyPermissions(Manifest.permission.READ_CONTACTS, Manifest.permission.WRITE_CONTACTS)
+        setContent { ImportScreen(source = null, text = People.cards, onClose = {}, onDone = {}) }
+        until { shows("Save 3 contacts") }
+        press("Save 3 contacts")
+        val request = shadowOf(compose.activity).lastRequestedPermission
+        assertTrue("Save asked nothing", Manifest.permission.WRITE_CONTACTS in request.requestedPermissions)
+    }
+
+    // A contact with no name is still named on its line, as the model's own test asks of its list:
+    // https://github.com/LineageOS/android_packages_apps_Contacts/blob/lineage-24.0/tests/src/com/android/contacts/list/ContactListItemViewTest.java#testShowDisplayName_Unknown
+    @Test
+    fun aPersonWithNoNameIsSaidSo() {
+        setContent { PickScreen(kind = PickKind.PHONE, title = "Choose a number", onClose = {}, onPicked = {}, everyone = listOf(People.noName)) }
+        assertTrue(shows("No name"))
     }
 
     @Test

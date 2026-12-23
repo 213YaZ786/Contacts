@@ -107,6 +107,21 @@ class LetterRailScreenshotTest : ScreenshotBase() {
         }, body = list)
     }
 
+    // Letters hidden on a short rail leave no mark: no node of the drawn rail says a middle dot. The nodes are found as
+    // Compose's testing guide finds them, in the unmerged tree (https://developer.android.com/develop/ui/compose/testing/apis).
+    @Test
+    fun noMiddleDotOnTheRail() {
+        RuntimeEnvironment.setQualifiers("w411dp-h914dp-420dpi")
+        compose.activity.setContent {
+            AppTheme(darkTheme = false, dynamicColor = false) {
+                LetterRail(letters = az, onLetter = {}, modifier = Modifier.height(300.dp))
+            }
+        }
+        compose.waitForIdle()
+        assertEquals("Not shortened", 0, compose.onAllNodesWithText("B").fetchSemanticsNodes().size)
+        assertEquals(0, compose.onAllNodesWithText("·", substring = true, useUnmergedTree = true).fetchSemanticsNodes().size)
+    }
+
     // TalkBack: a rail of 300 dp shows A, E, I, M, N, R, V and Z, and still offers every letter as an action, which
     // jumps to it.
     @Test

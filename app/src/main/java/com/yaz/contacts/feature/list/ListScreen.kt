@@ -110,6 +110,7 @@ fun ListScreen(
         store.refresh()
         onPauseOrDispose { }
     }
+    val setup = com.yaz.contacts.feature.main.rememberSetup()
 
     var query by rememberSaveable { mutableStateOf("") }
     // Recent on the left, everyone in the middle (opened first), favourites
@@ -316,11 +317,13 @@ fun ListScreen(
             fun Page(f: Filter, state: androidx.compose.foundation.lazy.LazyListState) {
                 val list = remember(people, f, query, lastTalk) { listFor(f) }
                 when {
-                    !canRead -> EmptyZone(
-                        // One thing said; the way to allow is the setup card above.
+                    // While the setup card above asks, nothing more is said; once refused there, said here with its way back.
+                    !canRead -> if (setup.cardStep != com.yaz.contacts.feature.main.SetupStep.CONTACTS) EmptyZone(
                         title = "Contacts not allowed",
                         message = "",
                         icon = AppIcons.Contacts,
+                        actionLabel = "Allow",
+                        onAction = { setup.run(com.yaz.contacts.feature.main.SetupStep.CONTACTS) },
                         modifier = Modifier.fillMaxSize().padding(padding)
                     )
                     f == Filter.Private -> PrivateList(hidden, query, padding, onOpenPrivate, state)
