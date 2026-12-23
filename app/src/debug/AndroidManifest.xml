@@ -2,8 +2,11 @@
 <!-- Debug builds only: a way for tests to hand over a shared card as SMS would,
      and the loading mark on its own to look at it run. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- The debug Store is a separate package, invisible without its own line (core/update/StoreLink.kt's header).
-         Ported from Frontr (https://github.com/213YaZ786/Frontr/blob/main/app/src/debug/AndroidManifest.xml#queries). -->
+    <!-- The debug Store is a separate package, invisible without its own line, and its door stands behind its own
+         permission (core/update/StoreLink.kt's header), asked as the release one in the main manifest
+         (https://developer.android.com/guide/topics/manifest/uses-permission-element). -->
+    <uses-permission android:name="com.yaz.store.debug.permission.DOOR" />
+    <!-- Ported from Frontr (https://github.com/213YaZ786/Frontr/blob/main/app/src/debug/AndroidManifest.xml#queries). -->
     <queries>
         <package android:name="com.yaz.store.debug" />
     </queries>

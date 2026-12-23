@@ -95,9 +95,7 @@ import com.yaz.contacts.ui.component.ZoneSurface
 import com.yaz.contacts.ui.component.rememberHaptics
 import com.yaz.contacts.ui.component.PageGutter
 import com.yaz.contacts.ui.icon.AppIcons
-import com.yaz.contacts.ui.theme.AlertRed
 import com.yaz.contacts.ui.theme.AnswerGreen
-import com.yaz.contacts.ui.theme.StarGold
 import java.time.LocalDate
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
@@ -376,7 +374,7 @@ private fun Header(d: Details) {
         badges = {
             PersonBadge(AppIcons.VolumeUp, "Say name", onClick = say)
             if (!android.provider.ContactsContract.isProfileId(d.id)) {
-                PersonBadge(if (d.starred) AppIcons.Star else AppIcons.StarOutline, "Favorite", accent = d.starred, tint = StarGold) {
+                PersonBadge(if (d.starred) AppIcons.Star else AppIcons.StarOutline, "Favorite", accent = d.starred, tint = MaterialTheme.colorScheme.primary) {
                     haptics.toggle(!d.starred)
                     scope.launch { writer.star(d.id, !d.starred) }
                 }
@@ -405,7 +403,8 @@ private fun Verified(d: Details) {
     Spacer(Modifier.height(8.dp))
     ZoneSurface(shape = CircleShape, onClick = { numbers.firstOrNull()?.let { Reach.keys(context, it) } }) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) {
-            Icon(if (state) AppIcons.Verified else AppIcons.Lock, null, tint = if (state) AnswerGreen else MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
+            // The green is the calls' alone: a checked key shows in the accent.
+            Icon(if (state) AppIcons.Verified else AppIcons.Lock, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(6.dp))
             Text(if (state) "Encrypted chat, verified" else "Encrypted chat", style = MaterialTheme.typography.labelLarge)
         }
@@ -841,7 +840,7 @@ private fun Elsewhere(d: Details, onDelete: () -> Unit, onSeparate: () -> Unit, 
         InfoRow(AppIcons.Account, d.accounts.joinToString(", ") { accountLabel(it) }, "Saved in", onClick = if (d.readOnly || android.provider.ContactsContract.isProfileId(d.id)) null else onMove)
         if (d.raws.size > 1) InfoRow(AppIcons.PersonRemove, "Separate", "Back into ${d.raws.size} contacts", onClick = onSeparate)
         if (!d.readOnly && !android.provider.ContactsContract.isProfileId(d.id)) InfoRow(AppIcons.Lock, "Keep private", "Only in Contacts", onClick = onPrivate)
-        if (!d.readOnly) InfoRow(AppIcons.Delete, "Delete", null, onClick = onDelete, tint = AlertRed)
+        if (!d.readOnly) InfoRow(AppIcons.Delete, "Delete", null, onClick = onDelete, tint = MaterialTheme.colorScheme.error)
     }
 }
 
@@ -930,7 +929,9 @@ fun InfoRow(
                     }
                 },
                 onLongClickLabel = if (menu != null) "More" else null,
-                onLongClick = if (menu != null) held::open else null
+                // A lambda, not held::open: open has a default argument, and an adapted reference in an if does not
+                // compile (Kotlin's ADAPTED_CALLABLE_REFERENCE_AGAINST_REFLECTION_TYPE).
+                onLongClick = if (menu != null) ({ held.open() }) else null
             )
             .padding(start = 16.dp, end = if (trailing != null) 4.dp else 16.dp, top = 10.dp, bottom = 10.dp)
     ) {

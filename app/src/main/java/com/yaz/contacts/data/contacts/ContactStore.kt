@@ -324,6 +324,7 @@ class ContactStore(private val context: Context, private val scope: CoroutineSco
         val writable = writableTypes()
         val raws = mutableListOf<Long>()
         val accounts = mutableListOf<Account>()
+        val byRaw = mutableMapOf<Long, Account>()
         val readOnlyRaws = mutableSetOf<Long>()
         var firstWritable = 0L
         resolver.query(
@@ -335,7 +336,9 @@ class ContactStore(private val context: Context, private val scope: CoroutineSco
                 val raw = c.getLong(0)
                 raws += raw
                 val type = c.getString(1)
-                accounts += if (type == null) phoneAccount() else Account(type, c.getString(2), c.getString(2) ?: type)
+                val account = if (type == null) phoneAccount() else Account(type, c.getString(2), c.getString(2) ?: type)
+                accounts += account
+                byRaw[raw] = account
                 if (type == null || type in writable) {
                     if (firstWritable == 0L) firstWritable = raw
                 } else readOnlyRaws += raw
@@ -344,7 +347,10 @@ class ContactStore(private val context: Context, private val scope: CoroutineSco
         val readOnly = firstWritable == 0L
         // New rows go to the raw contact that gives the name, unless it cannot be written.
         val main = details.mainRaw.takeIf { it != 0L && it !in readOnlyRaws } ?: firstWritable
-        details = details.copy(raws = raws, accounts = accounts.distinctBy { it.key }, readOnly = readOnly, readOnlyRaws = readOnlyRaws, mainRaw = main)
+        // The account of that raw contact, as RawContactEditorView#pickRawContactDelta takes the one it edits: its
+        // labels are the contact's to take.
+        // https://github.com/LineageOS/android_packages_apps_Contacts/blob/lineage-24.0/src/com/android/contacts/editor/RawContactEditorView.java#L554-L590
+        details = details.copy(raws = raws, accounts = accounts.distinctBy { it.key }, mainAccount = byRaw[main], readOnly = readOnly, readOnlyRaws = readOnlyRaws, mainRaw = main)
 
         val phones = mutableListOf<Labelled>()
         val emails = mutableListOf<Labelled>()

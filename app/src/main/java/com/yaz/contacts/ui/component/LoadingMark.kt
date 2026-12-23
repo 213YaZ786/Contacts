@@ -41,9 +41,9 @@ import kotlin.math.sin
  * Contacts' loading mark, the launcher icon in motion: the person raises
  * their right hand from the bust and waves twice, the motion strokes
  * following the hand, then lowers it. The disc is the icon's: a grey body
- * multiplied by the launcher icon's accent tone, day and night, its white
- * rim over it, the person on top. The wave is drawn frame by frame from
- * sprite sheets (Modules/icons/contacts: hand.py, wave_export.py).
+ * multiplied by the theme's primary colour, its white rim over it, the person
+ * on top. The wave is drawn frame by frame from sprite sheets
+ * (Modules/icons/contacts: hand.py, wave_export.py).
  *
  * [progress] from 0 to 1 raises the hand as far as a gesture has gone.
  * While [running] it waves on its own.
@@ -62,9 +62,10 @@ fun LoadingMark(
     val shadow = ImageBitmap.imageResource(R.drawable.people_wave_shadow)
     val strokes = ImageBitmap.imageResource(R.drawable.people_wave_strokes)
     val colors = MaterialTheme.colorScheme
-    // The launcher icon's own tone (ic_launcher_disc), so the mark is the icon by day and by night.
-    val disc = androidx.compose.ui.res.colorResource(android.R.color.system_accent1_500)
-    val tint = remember(disc) { ColorFilter.tint(disc, BlendMode.Modulate) }
+    // The disc in the theme's accent, the ColorScheme's primary (the phone's own colour under dynamic colour), no
+    // fixed tone of its own.
+    // https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/ColorScheme.kt#ColorScheme
+    val tint = remember(colors.primary) { ColorFilter.tint(colors.primary, BlendMode.Modulate) }
     val outside = remember(colors.primary) { ColorFilter.tint(colors.primary) }
     val onDisc = remember { ColorFilter.tint(IVORY) }
     val shade = remember { ColorFilter.tint(Color.Black.copy(alpha = 0.42f)) }

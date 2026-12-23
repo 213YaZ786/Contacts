@@ -41,7 +41,5 @@ internal val AppLightColors = lightColorScheme(
     error = Color(0xFFBA1A1A)
 )
 
-// The phone apps' shared signs: Call is green, a warning red, the star gold.
+// The phone apps' shared sign: Call is green. A warning takes the theme's error colour, the star its accent.
 val AnswerGreen = Color(0xFF1E8E3E)
-val AlertRed = Color(0xFFC5221F)
-val StarGold = Color(0xFFFFB300)

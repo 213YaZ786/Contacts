@@ -12,6 +12,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -39,7 +40,6 @@ import com.yaz.contacts.ui.component.ZoneAlertDialog
 import com.yaz.contacts.ui.component.rememberHaptics
 import com.yaz.contacts.ui.component.PageGutter
 import com.yaz.contacts.ui.icon.AppIcons
-import com.yaz.contacts.ui.theme.AlertRed
 import java.text.DateFormat
 import java.util.Date
 import kotlinx.coroutines.launch
@@ -116,9 +116,9 @@ fun TrashScreen(
             }
             item(key = "empty") {
                 BoldButton(onClick = { emptying = true }, modifier = Modifier.padding(top = 16.dp)) {
-                    Icon(AppIcons.Delete, contentDescription = null, tint = AlertRed)
+                    Icon(AppIcons.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error)
                     Spacer(Modifier.width(8.dp))
-                    Text("Empty the trash", color = AlertRed)
+                    Text("Empty the trash", color = MaterialTheme.colorScheme.error)
                 }
             }
         }
@@ -133,7 +133,7 @@ fun TrashScreen(
                     emptying = false
                     haptics.reject()
                     scope.launch { trash.empty() }
-                }) { Text("Empty", color = AlertRed) }
+                }) { Text("Empty", color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = { QuietButton(onClick = { emptying = false }) { Text("Cancel") } }
         )

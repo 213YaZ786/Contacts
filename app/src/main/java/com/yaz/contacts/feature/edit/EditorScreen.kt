@@ -1,12 +1,17 @@
 package com.yaz.contacts.feature.edit
 
+import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.provider.ContactsContract.CommonDataKinds.Email
 import android.provider.ContactsContract.CommonDataKinds.Event
 import android.provider.ContactsContract.CommonDataKinds.Phone
 import android.provider.ContactsContract.CommonDataKinds.Relation
 import android.provider.ContactsContract.CommonDataKinds.StructuredPostal
 import android.provider.ContactsContract.CommonDataKinds.Website
+import android.text.InputFilter
+import android.text.SpannedString
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -27,6 +32,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -59,16 +65,20 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -79,6 +89,9 @@ import com.yaz.contacts.core.contacts.Details
 import com.yaz.contacts.core.contacts.EventDate
 import com.yaz.contacts.core.contacts.Field
 import com.yaz.contacts.core.contacts.Labelled
+import com.yaz.contacts.core.contacts.Look
+import com.yaz.contacts.core.contacts.Name
+import com.yaz.contacts.core.contacts.Organization
 import com.yaz.contacts.data.contacts.ContactStore
 import com.yaz.contacts.data.contacts.ContactWriter
 import com.yaz.contacts.data.settings.SettingsStore
@@ -95,11 +108,16 @@ import com.yaz.contacts.ui.component.ZoneSurface
 import com.yaz.contacts.ui.component.rememberHaptics
 import com.yaz.contacts.ui.component.PageGutter
 import com.yaz.contacts.ui.icon.AppIcons
-import com.yaz.contacts.ui.theme.AlertRed
+import java.io.File
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
+import java.util.UUID
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.KSerializer
+import kotlinx.serialization.json.Json
 import org.koin.compose.koinInject
 
 /**
@@ -112,7 +130,11 @@ import org.koin.compose.koinInject
 fun EditorScreen(
     contactId: Long?, prefill: Details?, onClose: () -> Unit, onSaved: (ContactWriter.Saved) -> Unit, me: Boolean = false, onCard: () -> Unit = {},
     // The contact as the store reads it; a screenshot test gives a fixed one, the phone's store being empty on the JVM.
-    shown: Details? = null
+    shown: Details? = null,
+    // A business card read by the camera, handed back to this editor, and told once taken.
+    // https://developer.android.com/guide/navigation/use-graph/programmatic
+    card: Details? = null,
+    onCardTaken: () -> Unit = {}
 ) {
     val store: ContactStore = koinInject()
     val writer: ContactWriter = koinInject()
@@ -121,29 +143,70 @@ fun EditorScreen(
     val haptics = rememberHaptics()
     val scope = rememberCoroutineScope()
 
-    var original by remember { mutableStateOf<Details?>(null) }
-    var draft by remember { mutableStateOf<Details?>(null) }
+    // The typed form outlives the screen (a rotation, the app lock, Android ending the process): AOSP's editor keeps its
+    // state in the saved state, its photos as files (mUpdatedPhotos), and reads the store only when it has none.
+    // https://github.com/LineageOS/android_packages_apps_Contacts/blob/lineage-24.0/src/com/android/contacts/editor/ContactEditorFragment.java#L497-L522
+    // https://github.com/LineageOS/android_packages_apps_Contacts/blob/lineage-24.0/src/com/android/contacts/editor/ContactEditorFragment.java#updatePhoto
+    // https://github.com/LineageOS/android_packages_apps_Contacts/blob/lineage-24.0/src/com/android/contacts/editor/ContactEditorFragment.java#removePhoto
+    // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/runtime/runtime-saveable/src/commonMain/kotlin/androidx/compose/runtime/saveable/RememberSaveable.kt#rememberSaveable
+    // not ported: rememberSaveable (platform: Compose runtime ships it)
+    var original by rememberSaveable(stateSaver = kept(Details.serializer())) { mutableStateOf<Details?>(null) }
+    var draft by rememberSaveable(stateSaver = kept(Details.serializer())) { mutableStateOf<Details?>(null) }
     var accounts by remember { mutableStateOf<List<Account>>(emptyList()) }
-    var account by remember { mutableStateOf<Account?>(null) }
+    var account by rememberSaveable(stateSaver = kept(Account.serializer())) { mutableStateOf<Account?>(null) }
     LaunchedEffect(contactId) {
         accounts = store.accounts()
-        val saved = settingsStore.current.defaultAccount
-        // A new contact goes where the user said, else to the first synced account, so it is backed up.
-        account = accounts.firstOrNull { it.key == saved } ?: accounts.firstOrNull { it.type != null } ?: accounts.firstOrNull()
+        // A new contact goes where the asking app said (the prefill's account, only one the store lists), else where
+        // the user said, else to the first synced account, so it is backed up.
+        if (account == null) account = accounts.firstOrNull { it.key == prefill?.mainAccount?.key }
+            ?: accounts.firstOrNull { it.key == settingsStore.current.defaultAccount }
+            ?: accounts.firstOrNull { it.type != null } ?: accounts.firstOrNull()
+        // Back from the saved state: what was typed wins over the store.
+        if (draft != null) return@LaunchedEffect
         val base = shown ?: contactId?.let { store.details(it) }
         original = base
         // Rows of accounts that take no changes stay out of the editor, untouched.
         draft = merge(base?.let { withoutLocked(it) } ?: Details(), prefill)
     }
+    LaunchedEffect(card, draft != null) {
+        val read = card ?: return@LaunchedEffect
+        draft = merge(draft ?: return@LaunchedEffect, read)
+        onCardTaken()
+    }
 
+    var updatedPhotos by rememberSaveable { mutableStateOf<String?>(null) }
     var photo by remember { mutableStateOf<Bitmap?>(null) }
-    var removePhoto by remember { mutableStateOf(false) }
+    var photoRemoved by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        val path = updatedPhotos ?: return@LaunchedEffect
+        if (photo == null) photo = withContext(Dispatchers.IO) { BitmapFactory.decodeFile(path) }
+    }
+    // The picture chosen, kept beside as a file, written whole or not at all.
+    fun updatePhoto(bitmap: Bitmap) {
+        updatedPhotos?.let { File(it).delete() }
+        photo = bitmap
+        photoRemoved = false
+        val path = pathForTempPhoto(context, "editor-" + UUID.randomUUID() + ".png")
+        updatedPhotos = path
+        scope.launch(Dispatchers.IO) {
+            val part = File("$path.part")
+            part.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            part.renameTo(File(path))
+        }
+    }
+    fun removePhoto() {
+        updatedPhotos?.let { File(it).delete() }
+        updatedPhotos = null
+        photo = null
+    }
     var cropping by remember { mutableStateOf<Bitmap?>(null) }
     var choosingPicture by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
     var leaving by remember { mutableStateOf(false) }
     var choosingAccount by remember { mutableStateOf(false) }
     var more by rememberSaveable { mutableStateOf(false) }
+    // A new contact starts on the first name, once: a return to the editor leaves the focus where it was.
+    var started by rememberSaveable { mutableStateOf(false) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         uri ?: return@rememberLauncherForActivityResult
         scope.launch {
@@ -153,27 +216,60 @@ fun EditorScreen(
     }
 
     val d = draft
-    val changed = d != null && (d != (original?.let { withoutLocked(it) } ?: Details()) || photo != null || removePhoto)
+    // AOSP's save and its answer: with no pending changes the editor only closes; a save that fails says so in words.
+    // https://github.com/LineageOS/android_packages_apps_Contacts/blob/lineage-24.0/src/com/android/contacts/editor/ContactEditorFragment.java#hasPendingChanges
+    // https://github.com/LineageOS/android_packages_apps_Contacts/blob/lineage-24.0/src/com/android/contacts/editor/ContactEditorFragment.java#L911-L944
+    // https://github.com/LineageOS/android_packages_apps_Contacts/blob/lineage-24.0/src/com/android/contacts/editor/ContactEditorFragment.java#L1491-L1563
+    // https://github.com/LineageOS/android_packages_apps_Contacts/blob/lineage-24.0/src/com/android/contacts/editor/ContactEditorFragment.java#updatePhoto
+    // not ported: updatePhoto (in app/src/main/java/com/yaz/contacts/feature/edit/EditorScreen.kt#updatePhoto)
+    // The draft is read at the press, not at the last drawing: a button may still hold an earlier closure.
+    fun hasPendingChanges() = draft.let { it != null && (it != (original?.let { o -> withoutLocked(o) } ?: Details()) || updatedPhotos != null || photoRemoved) }
     fun close() {
-        if (changed) leaving = true else onClose()
+        if (hasPendingChanges()) leaving = true else onClose()
     }
-    BackHandler(enabled = changed) { leaving = true }
+    BackHandler(enabled = hasPendingChanges()) { leaving = true }
+
+    fun onSaveCompleted(saveSucceeded: ContactWriter.Saved?) {
+        saving = false
+        if (saveSucceeded == null) {
+            haptics.reject()
+            Toast.makeText(context, "Could not save", Toast.LENGTH_LONG).show()
+        } else {
+            haptics.done()
+            removePhoto()
+            onSaved(saveSucceeded)
+        }
+    }
 
     fun save() {
-        val edited = draft ?: return
+        val state = draft ?: return
         if (saving) return
-        if (isBlank(edited) && photo == null) {
-            haptics.reject()
+        // Where no raw contact takes changes, what is written is a new one: as it is before this save, holding nothing.
+        val before = original?.let { if (it.readOnly) copyReadOnlyName(it).copy(name = Name(), photo = null, thumbnail = null) else it }
+        // That new one is not made for nothing: with no pending changes the editor only closes.
+        if (original?.readOnly == true && !hasPendingChanges()) {
+            onClose()
+            return
+        }
+        // The photo counts: a new one chosen, or the stored one kept.
+        val trimmed = trimEmpty(state, before ?: Details(), updatedPhotos != null || (!photoRemoved && before?.photo != null))
+        // A new contact holding nothing has nothing pending: the editor closes and nothing is written.
+        if (trimmed == null && original == null) {
+            onClose()
+            return
+        }
+        // A stored contact emptied of everything: AOSP would delete it; here it stays, and the editor says so.
+        if (trimmed == null && hasPendingChanges()) {
+            onSaveCompleted(null)
             return
         }
         saving = true
         scope.launch {
-            val saved = writer.save(original, edited, account, photo, removePhoto, me = me || (contactId != null && android.provider.ContactsContract.isProfileId(contactId)))
-            saving = false
-            if (saved == null) haptics.reject() else {
-                haptics.done()
-                onSaved(saved)
-            }
+            val bitmap = photo ?: updatedPhotos?.let { withContext(Dispatchers.IO) { BitmapFactory.decodeFile(it) } }
+            val isUserProfile = me || (contactId != null && android.provider.ContactsContract.isProfileId(contactId))
+            val saveSucceeded = writer.save(before, trimmed ?: state, account, bitmap, photoRemoved, me = isUserProfile)
+            // The answer is given on the main thread, as AOSP's ContactSaveService posts its callback.
+            withContext(Dispatchers.Main.immediate) { onSaveCompleted(saveSucceeded) }
         }
     }
 
@@ -211,9 +307,14 @@ fun EditorScreen(
         fun edit(change: (Details) -> Details) {
             draft = change(draft ?: return)
         }
+        // The keyboard, and the buttons over it, leave the viewport: the focused field is scrolled above both.
+        // https://github.com/LineageOS/android_packages_apps_Contacts/blob/lineage-24.0/src/com/android/contacts/MoreContactUtils.java#setupEdgeToEdge
+        // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/foundation/foundation-layout/src/androidMain/kotlin/androidx/compose/foundation/layout/WindowInsetsPadding.android.kt#imePadding
+        val keyboardUp = WindowInsets.isImeVisible
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.fillMaxSize().verticalScroll(pageScroll).imePadding().padding(horizontal = PageGutter)
+            modifier = Modifier.fillMaxSize().imePadding().padding(bottom = if (keyboardUp) buttonsRoom.value else 0.dp)
+                .verticalScroll(pageScroll).padding(horizontal = PageGutter)
         ) {
             Spacer(Modifier.height(padding.calculateTopPadding() + 8.dp))
             // The photo: tap to choose one, the Photo Picker asks no permission.
@@ -226,15 +327,16 @@ fun EditorScreen(
             }) {
                 val shown = photo
                 if (shown != null) Image(shown.asImageBitmap(), "Photo", contentScale = ContentScale.Crop, modifier = Modifier.size(120.dp).clip(CircleShape))
-                else ContactAvatar(d.name.display(), if (removePhoto) null else d.photo ?: d.thumbnail, 120.dp)
+                else ContactAvatar(d.name.display(), if (photoRemoved) null else d.photo ?: d.thumbnail, 120.dp)
                 ZoneSurface(shape = CircleShape, accent = true, modifier = Modifier.size(38.dp)) {
                     Box(contentAlignment = Alignment.Center) { Icon(AppIcons.AddPhoto, "Choose a picture", modifier = Modifier.size(20.dp)) }
                 }
             }
-            if ((photo != null || (!removePhoto && d.photo != null))) {
+            // A read only raw contact's photo is shown, never taken away.
+            if (updatedPhotos != null || (!photoRemoved && d.photo != null && !d.readOnly)) {
                 QuietButton(onClick = {
-                    photo = null
-                    removePhoto = original?.photo != null
+                    removePhoto()
+                    photoRemoved = original?.photo != null && !d.readOnly
                 }) { Text("Remove photo") }
             }
             Spacer(Modifier.height(8.dp))
@@ -255,24 +357,25 @@ fun EditorScreen(
                 Spacer(Modifier.width(8.dp))
                 Text("Scan a business card")
             }
+            // An optional field shows with "More fields", or once it holds something; a new contact starts on the first name.
+            // https://raw.githubusercontent.com/LineageOS/android_packages_apps_Contacts/lineage-24.0/src/com/android/contacts/editor/TextFieldsEditorView.java#L416-L421
+            // https://raw.githubusercontent.com/LineageOS/android_packages_apps_Contacts/lineage-24.0/src/com/android/contacts/editor/RawContactEditorView.java#L521-L531
             Group("Name") {
-                if (more) Input(d.name.prefix, "Title (Dr, Mrs)") { v -> edit { it.copy(name = it.name.copy(prefix = v)) } }
-                Input(d.name.given, "First name", capital = true) { v -> edit { it.copy(name = it.name.copy(given = v)) } }
-                if (more) Input(d.name.middle, "Middle name", capital = true) { v -> edit { it.copy(name = it.name.copy(middle = v)) } }
+                if (!willHide(d.name.prefix, !more)) Input(d.name.prefix, "Title (Dr, Mrs)") { v -> edit { it.copy(name = it.name.copy(prefix = v)) } }
+                Input(d.name.given, "First name", capital = true, focus = contactId == null && !started, onFocused = { started = true }) { v -> edit { it.copy(name = it.name.copy(given = v)) } }
+                if (!willHide(d.name.middle, !more)) Input(d.name.middle, "Middle name", capital = true) { v -> edit { it.copy(name = it.name.copy(middle = v)) } }
                 Input(d.name.family, "Last name", capital = true) { v -> edit { it.copy(name = it.name.copy(family = v)) } }
-                if (more) {
-                    Input(d.name.suffix, "Suffix (Jr, III)") { v -> edit { it.copy(name = it.name.copy(suffix = v)) } }
-                    Input(d.name.phoneticGiven, "First name as it sounds") { v -> edit { it.copy(name = it.name.copy(phoneticGiven = v)) } }
-                    Input(d.name.phoneticMiddle, "Middle name as it sounds") { v -> edit { it.copy(name = it.name.copy(phoneticMiddle = v)) } }
-                    Input(d.name.phoneticFamily, "Last name as it sounds") { v -> edit { it.copy(name = it.name.copy(phoneticFamily = v)) } }
-                    Input(d.nickname?.value.orEmpty(), "Nickname", capital = true) { v -> edit { it.copy(nickname = (it.nickname ?: Labelled(kind = 1, value = "")).copy(value = v)) } }
-                    Input(d.look.pronouns, "Pronouns (she/her, he/him, they/them…)") { v -> edit { it.copy(look = it.look.copy(pronouns = v.take(40))) } }
-                }
+                if (!willHide(d.name.suffix, !more)) Input(d.name.suffix, "Suffix (Jr, III)") { v -> edit { it.copy(name = it.name.copy(suffix = v)) } }
+                if (!willHide(d.name.phoneticGiven, !more)) Input(d.name.phoneticGiven, "First name as it sounds") { v -> edit { it.copy(name = it.name.copy(phoneticGiven = v)) } }
+                if (!willHide(d.name.phoneticMiddle, !more)) Input(d.name.phoneticMiddle, "Middle name as it sounds") { v -> edit { it.copy(name = it.name.copy(phoneticMiddle = v)) } }
+                if (!willHide(d.name.phoneticFamily, !more)) Input(d.name.phoneticFamily, "Last name as it sounds") { v -> edit { it.copy(name = it.name.copy(phoneticFamily = v)) } }
+                if (!willHide(d.nickname?.value.orEmpty(), !more)) Input(d.nickname?.value.orEmpty(), "Nickname", capital = true) { v -> edit { it.copy(nickname = (it.nickname ?: Labelled(kind = 1, value = "")).copy(value = v)) } }
+                if (!willHide(d.look.pronouns, !more)) Input(d.look.pronouns, "Pronouns (she/her, he/him, they/them…)", max = 40) { v -> edit { it.copy(look = it.look.copy(pronouns = v)) } }
             }
             Group("Work") {
                 Input(d.organization.company, "Company", capital = true) { v -> edit { it.copy(organization = it.organization.copy(company = v)) } }
                 Input(d.organization.title, "Job title", capital = true) { v -> edit { it.copy(organization = it.organization.copy(title = v)) } }
-                if (more) Input(d.organization.department, "Department", capital = true) { v -> edit { it.copy(organization = it.organization.copy(department = v)) } }
+                if (!willHide(d.organization.department, !more)) Input(d.organization.department, "Department", capital = true) { v -> edit { it.copy(organization = it.organization.copy(department = v)) } }
             }
             Rows("Phone", Field.PHONE, d.phones, KeyboardType.Phone, newKind = { if (it.isEmpty()) Phone.TYPE_MOBILE else Phone.TYPE_HOME }) { list -> edit { it.copy(phones = list) } }
             Rows("Email", Field.EMAIL, d.emails, KeyboardType.Email, newKind = { if (it.isEmpty()) Email.TYPE_HOME else Email.TYPE_WORK }) { list -> edit { it.copy(emails = list) } }
@@ -281,9 +384,14 @@ fun EditorScreen(
             if (more || d.websites.isNotEmpty()) Rows("Website", Field.WEBSITE, d.websites, KeyboardType.Uri, newKind = { Website.TYPE_HOMEPAGE }) { list -> edit { it.copy(websites = list) } }
             if (more || d.relations.isNotEmpty()) Rows("Relationship", Field.RELATION, d.relations, KeyboardType.Text, newKind = { Relation.TYPE_SPOUSE }, capital = true) { list -> edit { it.copy(relations = list) } }
             if (more || d.sips.isNotEmpty()) Rows("SIP", Field.SIP, d.sips, KeyboardType.Email, newKind = { android.provider.ContactsContract.CommonDataKinds.SipAddress.TYPE_HOME }) { list -> edit { it.copy(sips = list) } }
-            Labels(d.groups, account?.key ?: original?.accounts?.firstOrNull()?.key ?: "") { set -> edit { it.copy(groups = set) } }
+            // The labels of the contact's own account (the raw contact edited), not of where new ones go.
+            // https://github.com/LineageOS/android_packages_apps_Contacts/blob/lineage-24.0/src/com/android/contacts/editor/RawContactEditorView.java#L554-L590
+            // Beside read only raw contacts the one written is new, in the account new contacts go to.
+            val own = original?.takeUnless { it.readOnly }?.let { it.mainAccount?.key ?: it.accounts.firstOrNull()?.key.orEmpty() }
+                ?: if (me) "" else account?.key.orEmpty()
+            Labels(d.groups, own) { set -> edit { it.copy(groups = set) } }
             Group("Notes") {
-                Input(d.note?.value.orEmpty(), "Notes", single = false, capital = true) { v -> edit { it.copy(note = (it.note ?: Labelled(kind = 0, value = "")).copy(value = v)) } }
+                Input(d.note?.value.orEmpty(), "Notes", single = false, sentences = true) { v -> edit { it.copy(note = (it.note ?: Labelled(kind = 0, value = "")).copy(value = v)) } }
             }
             if (!more) {
                 QuietButton(onClick = {
@@ -291,8 +399,8 @@ fun EditorScreen(
                     more = true
                 }, modifier = Modifier.padding(top = 8.dp)) { Text("More fields") }
             }
-            // The last field stays above Cancel and Save.
-            Spacer(Modifier.height(32.dp + buttonsRoom.value))
+            // The last field stays above Cancel and Save (with the keyboard up the viewport already ends above them).
+            Spacer(Modifier.height(32.dp + if (keyboardUp) 0.dp else buttonsRoom.value))
             Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
         }
     }
@@ -304,16 +412,14 @@ fun EditorScreen(
         },
         onPicked = { ready ->
             choosingPicture = false
-            photo = ready
-            removePhoto = false
+            updatePhoto(ready)
         },
         onDismiss = { choosingPicture = false }
     )
     cropping?.let { bitmap ->
         CropDialog(bitmap, onDismiss = { cropping = null }) { framed ->
             cropping = null
-            photo = framed
-            removePhoto = false
+            updatePhoto(framed)
         }
     }
     if (choosingAccount) {
@@ -323,7 +429,12 @@ fun EditorScreen(
             icon = AppIcons.Account,
             options = accounts.map { a -> a.key to (accountLabel(a) + if (a.type == null) ", not backed up" else "") },
             selected = account?.key,
-            onPick = { key -> accounts.firstOrNull { it.key == key }?.let { account = it } },
+            onPick = { key ->
+                accounts.firstOrNull { it.key == key }?.let { picked ->
+                    draft = draft?.let { migrateStateForNewContact(it, account, picked) }
+                    account = picked
+                }
+            },
             onDismiss = { choosingAccount = false }
         )
     }
@@ -335,15 +446,87 @@ fun EditorScreen(
             confirmButton = {
                 BoldButton(filled = true, onClick = {
                     leaving = false
+                    removePhoto()
                     onClose()
-                }) { Text("Leave", color = AlertRed) }
+                }) { Text("Leave", color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = { QuietButton(onClick = { leaving = false }) { Text("Keep editing") } }
         )
     }
 }
 
+/**
+ * AOSP's trimEmpty on the one state this editor writes: it walks through the entries of each well-known kind, skips
+ * the values that have not been touched (a stored row left as it was is a value), removes a touched one that is empty,
+ * and trims the whole state (null) when no kind has values. The photo counts, as an entry of its kind. The overload for
+ * a set is this one on each of its states: the editor writes one. Rows of other apps are of no well-known kind.
+ * https://raw.githubusercontent.com/LineageOS/android_packages_apps_Contacts/lineage-24.0/src/com/android/contacts/model/RawContactModifier.java#trimEmpty
+ */
+private fun trimEmpty(state: Details, before: Details, isPhoto: Boolean): Details? {
+    var hasValues = isPhoto
+    fun <T> trimmed(entries: List<T>, stored: List<T>, isEmpty: (T) -> Boolean): List<T> = entries.filter { entry ->
+        // Skip any values that haven't been touched.
+        val touched = entry !in stored
+        // Test and remove this row if empty.
+        val markDeleted = touched && isEmpty(entry)
+        if (!markDeleted) hasValues = true
+        !markDeleted
+    }
+    val blank = { entry: Labelled -> entry.value.isBlank() }
+    val kept = state.copy(
+        name = trimmed(listOf(state.name), listOfNotNull(before.name.takeIf { it.rowId != 0L })) { it.isEmpty && !it.hasPhonetic }.firstOrNull() ?: Name(),
+        organization = trimmed(listOf(state.organization), listOfNotNull(before.organization.takeIf { it.rowId != 0L })) { it.isEmpty }.firstOrNull() ?: Organization(),
+        nickname = trimmed(listOfNotNull(state.nickname), listOfNotNull(before.nickname), blank).firstOrNull(),
+        note = trimmed(listOfNotNull(state.note), listOfNotNull(before.note), blank).firstOrNull(),
+        phones = trimmed(state.phones, before.phones, blank),
+        emails = trimmed(state.emails, before.emails, blank),
+        addresses = trimmed(state.addresses, before.addresses) { it.isEmpty },
+        websites = trimmed(state.websites, before.websites, blank),
+        events = trimmed(state.events, before.events, blank),
+        relations = trimmed(state.relations, before.relations, blank),
+        messengers = trimmed(state.messengers, before.messengers, blank),
+        sips = trimmed(state.sips, before.sips, blank),
+        look = trimmed(listOf(state.look), listOfNotNull(before.look.takeIf { before.lookRow != 0L })) { it.isDefault }.firstOrNull() ?: Look()
+    )
+    // A membership entry always holds its group.
+    if (state.groups.isNotEmpty()) hasValues = true
+    // Trim overall entity if no children exist.
+    return kept.takeIf { hasValues }
+}
+
+/**
+ * AOSP's migrateStateForNewContact, for "Saved in" changed while a new contact is typed: the same account keeps all of
+ * oldState; another one takes every kind the editor has, its values as they are, but not the group memberships, each a
+ * group of one account.
+ * https://raw.githubusercontent.com/LineageOS/android_packages_apps_Contacts/lineage-24.0/src/com/android/contacts/model/RawContactModifier.java#L960-L1008
+ */
+private fun migrateStateForNewContact(oldState: Details, oldAccountType: Account?, newAccountType: Account): Details {
+    // Just copying all data in oldState is enough.
+    if (newAccountType == oldAccountType) return oldState
+    // Migrate the data the new account supports; all the other data inside oldState are silently dropped.
+    val newState = oldState.copy(groups = emptySet(), groupRows = emptyMap())
+    return newState
+}
+
+/**
+ * AOSP's copyReadOnlyName: a contact none of whose raw contacts takes changes is edited as a new writable one, to be
+ * attached to the read only ones, holding only their name (its photo shown, never written). The star, the ringtone
+ * and voicemail are the whole contact's.
+ * https://raw.githubusercontent.com/LineageOS/android_packages_apps_Contacts/lineage-24.0/src/com/android/contacts/editor/ContactEditorFragment.java#copyReadOnlyName
+ */
+private fun copyReadOnlyName(readOnly: Details): Details {
+    val writable = Details(
+        id = readOnly.id, lookup = readOnly.lookup, display = readOnly.display, accounts = readOnly.accounts,
+        readOnly = true, readOnlyRaws = readOnly.readOnlyRaws, raws = readOnly.raws, starred = readOnly.starred,
+        ringtone = readOnly.ringtone, toVoicemail = readOnly.toVoicemail
+    )
+    val readNameDelta = readOnly.name.copy(rowId = 0L)
+    return writable.copy(name = readNameDelta, photo = readOnly.photo, thumbnail = readOnly.thumbnail)
+}
+
 private fun withoutLocked(d: Details): Details {
+    // No raw contact takes changes: the form is the new one beside them.
+    if (d.readOnly) return copyReadOnlyName(d)
     val locked = d.readOnlyRaws
     if (locked.isEmpty()) return d
     return d.copy(
@@ -357,11 +540,6 @@ private fun withoutLocked(d: Details): Details {
         sips = d.sips.filter { it.rawId !in locked }
     )
 }
-
-/** Nothing worth a contact: no name, company, number, email or address. */
-private fun isBlank(d: Details) = d.name.isEmpty && d.organization.company.isBlank() &&
-    d.phones.none { it.value.isNotBlank() } && d.emails.none { it.value.isNotBlank() } && d.addresses.all { it.isEmpty } &&
-    d.nickname?.value.isNullOrBlank()
 
 /**
  * What another app gave, added to a contact: its name only when the contact
@@ -384,6 +562,53 @@ fun merge(base: Details, add: Details?): Details {
         messengers = base.messengers + add.messengers,
         sips = base.sips + add.sips
     )
+}
+
+/**
+ * A value of the form kept in the saved state as JSON, for rememberSaveable's stateSaver.
+ * https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/runtime/runtime-saveable/src/commonMain/kotlin/androidx/compose/runtime/saveable/RememberSaveable.kt#rememberSaveable
+ * not ported: rememberSaveable (platform: Compose runtime ships it)
+ */
+private fun <T : Any> kept(serializer: KSerializer<T>) = Saver<T?, String>(
+    save = { value -> value?.let { Json.encodeToString(serializer, it) } },
+    restore = { Json.decodeFromString(serializer, it) }
+)
+
+/**
+ * A file of the app's cache for the chosen picture, too big for the saved state, as AOSP's editor keeps its own.
+ * https://raw.githubusercontent.com/LineageOS/android_packages_apps_Contacts/lineage-24.0/src/com/android/contacts/util/ContactPhotoUtils.java#pathForTempPhoto
+ */
+private fun pathForTempPhoto(context: Context, fileName: String): String {
+    val dir = context.cacheDir
+    dir.mkdirs()
+    val f = File(dir, fileName)
+    return f.absolutePath
+}
+
+/**
+ * AOSP's willHide: an optional field hides only while it holds nothing (couldHide); one that held something stays,
+ * so it does not leave from under the fingers that empty it.
+ * https://raw.githubusercontent.com/LineageOS/android_packages_apps_Contacts/lineage-24.0/src/com/android/contacts/editor/TextFieldsEditorView.java#L416-L421
+ */
+@Composable
+private fun willHide(value: String, hideOptional: Boolean): Boolean {
+    var held by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(value.isNotBlank()) { if (value.isNotBlank()) held = true }
+    val couldHide = value.isBlank() && !held
+    return hideOptional && couldHide
+}
+
+/**
+ * A value is never cut: typing is held to [max], or to the length already there, by Android's LengthFilter.
+ * https://android.googlesource.com/platform/frameworks/base/+/refs/heads/main/core/java/android/text/InputFilter.java#L175-L193
+ */
+private fun filter(source: String, dest: String, max: Int): String {
+    val start = source.commonPrefixWith(dest).length
+    val tail = source.substring(start).commonSuffixWith(dest.substring(start)).length
+    val inserted = source.substring(start, source.length - tail)
+    val dend = dest.length - tail
+    val keep = InputFilter.LengthFilter(maxOf(max, dest.length)).filter(inserted, 0, inserted.length, SpannedString(dest), start, dend)
+    return if (keep == null) source else dest.substring(0, start) + keep + dest.substring(dend)
 }
 
 @Composable
@@ -411,25 +636,48 @@ private fun Input(
     single: Boolean = true,
     capital: Boolean = false,
     focus: Boolean = false,
+    sentences: Boolean = false,
+    max: Int = if (single) 300 else 5000,
+    onFocused: () -> Unit = {},
     onChange: (String) -> Unit
 ) {
-    // A row just added takes the keyboard at once.
-    val requester = remember { androidx.compose.ui.focus.FocusRequester() }
-    if (focus) LaunchedEffect(Unit) { runCatching { requester.requestFocus() } }
+    // A row just added, and a new contact's first name, take the keyboard at once.
+    // https://raw.githubusercontent.com/android/nowinandroid/main/feature/search/impl/src/main/kotlin/com/google/samples/apps/nowinandroid/feature/search/impl/SearchScreen.kt#SearchTextField
+    // https://raw.githubusercontent.com/LineageOS/android_packages_apps_Contacts/lineage-24.0/src/com/android/contacts/editor/RawContactEditorView.java#L521-L531
+    val focusRequester = remember { FocusRequester() }
+    val keyboardController = LocalSoftwareKeyboardController.current
+    if (focus) LaunchedEffect(Unit) {
+        runCatching {
+            focusRequester.requestFocus()
+            keyboardController?.show()
+        }
+        onFocused()
+    }
+    // As AOSP's fields: capitals on the words of names and the sentences of notes, Next on a line of its own.
+    // https://raw.githubusercontent.com/LineageOS/android_packages_apps_Contacts/lineage-24.0/src/com/android/contacts/model/account/BaseAccountType.java#L63-L85
+    // https://raw.githubusercontent.com/LineageOS/android_packages_apps_Contacts/lineage-24.0/src/com/android/contacts/editor/TextFieldsEditorView.java#L314-L337
     OutlinedTextField(
         value = value,
-        onValueChange = { onChange(it.take(if (single) 300 else 5000)) },
+        onValueChange = { onChange(filter(it, value, max)) },
         label = { Text(label) },
         singleLine = single,
         minLines = if (single) 1 else 3,
-        keyboardOptions = KeyboardOptions(keyboardType = keyboard, capitalization = if (capital) KeyboardCapitalization.Words else KeyboardCapitalization.None),
+        keyboardOptions = KeyboardOptions(
+            keyboardType = keyboard,
+            capitalization = when {
+                sentences -> KeyboardCapitalization.Sentences
+                capital -> KeyboardCapitalization.Words
+                else -> KeyboardCapitalization.None
+            },
+            imeAction = if (single) ImeAction.Next else ImeAction.Default
+        ),
         shape = ShapeDefaults.Large,
         colors = OutlinedTextFieldDefaults.colors(
             unfocusedContainerColor = Color.Transparent,
             focusedContainerColor = Color.Transparent,
             unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)
         ),
-        modifier = modifier.focusRequester(requester)
+        modifier = modifier.focusRequester(focusRequester)
     )
 }
 
@@ -507,7 +755,7 @@ private fun KindDialog(field: Field, kind: Int, custom: String?, onDismiss: () -
                         Text(field.label(context.resources, k, null), modifier = Modifier.padding(start = 12.dp))
                     }
                 }
-                Input(own, "Your own label") { own = it.take(40) }
+                Input(own, "Your own label", max = 40) { own = it }
             }
         },
         confirmButton = { BoldButton(filled = own.isNotBlank(), onClick = { if (own.isNotBlank()) onPick(field.custom, own.trim()) else onDismiss() }) { Text(if (own.isNotBlank()) "Use" else "Cancel") } }

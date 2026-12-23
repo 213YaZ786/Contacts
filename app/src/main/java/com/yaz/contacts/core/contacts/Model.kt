@@ -96,6 +96,11 @@ data class Details(
     /** The raw contact new rows go to, and the account it is in. */
     val mainRaw: Long = 0L,
     val accounts: List<Account> = emptyList(),
+    /**
+     * The account of [mainRaw]: its labels are the ones the contact can take. In what another app gives for a new
+     * contact, the account it asks for.
+     */
+    val mainAccount: Account? = null,
     val readOnly: Boolean = false,
     /** Raw contacts of accounts that do not take changes back: their rows are shown, never written. */
     val readOnlyRaws: Set<Long> = emptySet(),

@@ -65,9 +65,7 @@ import com.yaz.contacts.ui.component.rememberHaptics
 import com.yaz.contacts.ui.component.rememberPillMenu
 import com.yaz.contacts.ui.component.PageGutter
 import com.yaz.contacts.ui.icon.AppIcons
-import com.yaz.contacts.ui.theme.AlertRed
 import com.yaz.contacts.ui.theme.AnswerGreen
-import com.yaz.contacts.ui.theme.StarGold
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 
@@ -233,7 +231,7 @@ fun ListScreen(
                                     } else haptics.reject()
                                 }
                             }
-                            IconControl(AppIcons.Delete, "Delete", AlertRed) { deleting = chosen }
+                            IconControl(AppIcons.Delete, "Delete", MaterialTheme.colorScheme.error) { deleting = chosen }
                             TextControl("Done", false) { selectedIds = emptyList() }
                         }
                     }
@@ -555,19 +553,21 @@ private fun ContactMenu(menu: com.yaz.contacts.ui.component.PillMenuState, c: Co
     val writer: ContactWriter = koinInject()
     val scope = rememberCoroutineScope()
     val haptics = rememberHaptics()
+    // The theme's colours, the phone's own under dynamic colour: the star in the accent, deleting in error.
+    val colors = MaterialTheme.colorScheme
     PillMenu(
         menu,
         listOfNotNull(
             c.phones.firstOrNull()?.let { number -> PillItem(AppIcons.Call, "Call", PillMotion.BOUNCE, AnswerGreen) { Reach.call(context, number) } },
             c.phones.firstOrNull()?.takeIf { Reach.canMessage(context) }?.let { number -> PillItem(AppIcons.Message, "Message", PillMotion.WIGGLE) { Reach.message(context, listOf(number)) } },
             if (c.phones.isEmpty()) c.emails.firstOrNull()?.let { email -> PillItem(AppIcons.Email, "Email", PillMotion.WIGGLE) { Reach.email(context, listOf(email)) } } else null,
-            PillItem(if (c.starred) AppIcons.StarOutline else AppIcons.Star, if (c.starred) "Unfavorite" else "Favorite", PillMotion.BOUNCE, StarGold) {
+            PillItem(if (c.starred) AppIcons.StarOutline else AppIcons.Star, if (c.starred) "Unfavorite" else "Favorite", PillMotion.BOUNCE, colors.primary) {
                 haptics.toggle(!c.starred)
                 scope.launch { writer.star(c.id, !c.starred) }
             },
             PillItem(AppIcons.Share, "Share", PillMotion.BOUNCE) { Reach.share(context, listOf(c.lookup), c.name) },
             onSelect?.let { select -> PillItem(AppIcons.CheckCircle, "Select", PillMotion.BOUNCE) { select(c.id) } },
-            PillItem(AppIcons.Delete, "Delete", PillMotion.DROP, AlertRed, danger = true) { onDelete(c) }
+            PillItem(AppIcons.Delete, "Delete", PillMotion.DROP, colors.error, danger = true) { onDelete(c) }
         ),
         columns = 2
     )

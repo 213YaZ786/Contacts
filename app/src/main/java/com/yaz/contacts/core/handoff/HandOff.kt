@@ -18,6 +18,7 @@ import android.provider.ContactsContract.CommonDataKinds.StructuredName
 import android.provider.ContactsContract.CommonDataKinds.StructuredPostal
 import android.provider.ContactsContract.CommonDataKinds.Website
 import android.provider.ContactsContract.Intents.Insert
+import com.yaz.contacts.core.contacts.Account
 import com.yaz.contacts.core.contacts.Address
 import com.yaz.contacts.core.contacts.Details
 import com.yaz.contacts.core.contacts.Labelled
@@ -31,7 +32,7 @@ sealed interface HandOff {
     /** A contact's editor. */
     data class Edit(val uri: Uri, val prefill: Details) : HandOff
     /** A new contact, filled with what the app gave. */
-    data class Insert(val prefill: Details, val account: String?) : HandOff
+    data class Insert(val prefill: Details) : HandOff
     /** Add what the app gave to a contact, new or chosen. */
     data class InsertOrEdit(val prefill: Details) : HandOff
     /** Pick a contact, a number, an address or a postal address; only that row goes back. */
@@ -69,7 +70,7 @@ object HandOffs {
                 }
             }
             Intent.ACTION_EDIT -> intent.data?.takeIf(::isContacts)?.let { HandOff.Edit(it, prefill(intent)) }
-            Intent.ACTION_INSERT -> HandOff.Insert(prefill(intent), accountOf(intent))
+            Intent.ACTION_INSERT -> HandOff.Insert(prefill(intent))
             Intent.ACTION_INSERT_OR_EDIT -> HandOff.InsertOrEdit(prefill(intent))
             Intent.ACTION_PICK, Intent.ACTION_GET_CONTENT -> HandOff.Pick(pickKind(intent.type ?: intent.data?.toString().orEmpty()))
             android.nfc.NfcAdapter.ACTION_NDEF_DISCOVERED -> nfcCard(intent)?.let { HandOff.ImportText(it) }
@@ -114,10 +115,18 @@ object HandOffs {
         else -> PickKind.CONTACT
     }
 
-    private fun accountOf(intent: Intent): String? {
-        val account = if (Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(Insert.EXTRA_ACCOUNT, android.accounts.Account::class.java)
-        else @Suppress("DEPRECATION") intent.getParcelableExtra(Insert.EXTRA_ACCOUNT)
-        return account?.let { "${it.type}/${it.name}" }
+    /**
+     * The account another app asks a new contact to go to, as ContactEditorFragment's onActivityCreated reads it from
+     * the intent's extras (mIntentExtras): the account only, matched later against those the store lists. Its data set
+     * is not read, the store lists none.
+     * https://raw.githubusercontent.com/LineageOS/android_packages_apps_Contacts/lineage-24.0/src/com/android/contacts/editor/ContactEditorFragment.java#onActivityCreated
+     */
+    private fun accountOf(mIntentExtras: Intent): Account? {
+        val account = runCatching {
+            if (Build.VERSION.SDK_INT >= 33) mIntentExtras.getParcelableExtra(Insert.EXTRA_ACCOUNT, android.accounts.Account::class.java)
+            else @Suppress("DEPRECATION") mIntentExtras.getParcelableExtra<android.accounts.Account>(Insert.EXTRA_ACCOUNT)
+        }.getOrNull()
+        return account?.let { Account(it.type, it.name, it.name) }
     }
 
     /** What the asking app wants in the contact, in Android's documented extras. */
@@ -205,6 +214,7 @@ object HandOffs {
             }
         }
         return details.copy(
+            mainAccount = accountOf(intent),
             phones = phones.take(ROWS), emails = emails.take(ROWS), addresses = addresses.take(ROWS),
             websites = websites.take(ROWS), events = events.take(ROWS), relations = relations.take(ROWS),
             messengers = messengers.take(ROWS), sips = sips.take(ROWS)

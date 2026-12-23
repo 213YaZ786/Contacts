@@ -134,6 +134,9 @@ class ContactWriter(private val context: Context) {
                     )
                 }
 
+                // No raw contact of this contact takes changes: the new one is joined to them, in the same batch.
+                if (isNew && original != null && !me) buildDiffWrapper(ops, original, 0)
+
                 val results = resolver.applyBatch(ContactsContract.AUTHORITY, ops)
                 val rawId = if (isNew) ContentUris.parseId(results[0].uri!!) else original!!.mainRaw
 
@@ -146,13 +149,31 @@ class ContactWriter(private val context: Context) {
                 }
                 when {
                     photo != null -> writePhoto(rawId, photo)
-                    removePhoto && original != null -> removePhoto(original)
+                    // A new raw contact has no photo to take away, and the read only ones beside it keep theirs.
+                    removePhoto && original != null && !isNew -> removePhoto(original)
                 }
                 val uri = if (ContactsContract.isProfileId(contactId)) ContactsContract.Profile.CONTENT_URI
                 else ContactsContract.Contacts.getLookupUri(resolver, ContentUris.withAppendedId(ContactsContract.Contacts.CONTENT_URI, contactId))
                 Saved(contactId, uri)
             }.onFailure { if (com.yaz.contacts.BuildConfig.DEBUG) android.util.Log.w("ContactWriter", "save failed", it) }.getOrNull()
         }
+
+    /**
+     * AOSP's buildDiffWrapper, its rule for an insert beside a contact that exists: the new raw contact is bound to it
+     * strongly, by the first raw contact found there (findRawContactId), in the same batch. One raw contact is written
+     * per save, so the rules between several inserts do not arise; joining and splitting by the user are [merge] and
+     * [separate].
+     * https://raw.githubusercontent.com/LineageOS/android_packages_apps_Contacts/lineage-24.0/src/com/android/contacts/model/RawContactDeltaList.java#buildDiffWrapper
+     */
+    private fun buildDiffWrapper(diffWrapper: MutableList<ContentProviderOperation>, original: Details, firstBatch: Int) {
+        val rawContactId = original.raws.firstOrNull { it >= 0 } ?: return
+        // Has existing contact, so bind to it strongly.
+        val builder = ContentProviderOperation.newUpdate(AggregationExceptions.CONTENT_URI)
+        builder.withValue(AggregationExceptions.TYPE, AggregationExceptions.TYPE_KEEP_TOGETHER)
+        builder.withValue(AggregationExceptions.RAW_CONTACT_ID1, rawContactId)
+        builder.withValueBackReference(AggregationExceptions.RAW_CONTACT_ID2, firstBatch)
+        diffWrapper.add(builder.build())
+    }
 
     /** Raw contacts of the contact being saved that their account does not let change. */
     @Volatile private var locked: Set<Long> = emptySet()
@@ -228,7 +249,8 @@ class ContactWriter(private val context: Context) {
     }
 
     private fun addresses(ops: MutableList<ContentProviderOperation>, target: Target, before: List<Address>, after: List<Address>) {
-        val kept = after.filter { !it.isEmpty && it.rawId !in locked }
+        // A stored row left as it was is not trimmed, empty or not (trimEmpty skips what has not been touched).
+        val kept = after.filter { (!it.isEmpty || it in before) && it.rawId !in locked }
         val keptRows = kept.map { it.rowId }.toSet()
         before.filter { it.rowId != 0L && it.rowId !in keptRows && it.rawId !in locked }.forEach { ops += deleteRow(it.rowId) }
         val old = before.associateBy { it.rowId }

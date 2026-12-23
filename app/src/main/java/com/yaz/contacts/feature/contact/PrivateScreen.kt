@@ -58,7 +58,6 @@ import com.yaz.contacts.ui.component.ZoneAlertDialog
 import com.yaz.contacts.ui.component.rememberHaptics
 import com.yaz.contacts.ui.component.PageGutter
 import com.yaz.contacts.ui.icon.AppIcons
-import com.yaz.contacts.ui.theme.AlertRed
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 
@@ -154,7 +153,7 @@ fun PrivateScreen(
             Fields(d)
             Spacer(Modifier.height(8.dp))
             InfoZone("More") {
-                InfoRow(AppIcons.Delete, "Delete for good", null, onClick = { deleting = true }, tint = AlertRed)
+                InfoRow(AppIcons.Delete, "Delete for good", null, onClick = { deleting = true }, tint = MaterialTheme.colorScheme.error)
             }
             Spacer(Modifier.height(24.dp))
             Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
@@ -170,7 +169,7 @@ fun PrivateScreen(
                 haptics.reject()
                 book.remove(person.id)
                 onBack()
-            }) { Text("Delete", color = AlertRed) }
+            }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
         },
         dismissButton = { QuietButton(onClick = { deleting = false }) { Text("Cancel") } }
     )

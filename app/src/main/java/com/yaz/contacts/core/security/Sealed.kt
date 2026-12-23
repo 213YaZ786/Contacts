@@ -11,18 +11,21 @@ import org.bouncycastle.crypto.params.Argon2Parameters
 /**
  * A file only a passphrase opens, for a backup that leaves the phone: the
  * key comes from the passphrase through Argon2id (RFC 9106: 64 MiB, three
- * passes), the content is sealed with AES-256-GCM, the header (format,
- * cost, salt) bound to it so none of it can be changed. Readable on any
- * phone with the passphrase, by this app.
+ * passes, four lanes), the content is sealed with AES-256-GCM, the header
+ * (format, cost, salt) bound to it so none of it can be changed. Readable on
+ * any phone with the passphrase, by this app. The costs are read back from
+ * the header, so a file sealed with one lane, as before, still opens.
  */
 object Sealed {
 
     private val MAGIC = "YAZCB1".toByteArray()
     private const val SALT = 16
     private const val NONCE = 12
+    // RFC 9106 section 4, the SECOND RECOMMENDED option: Argon2id, t=3 iterations, p=4 lanes, m=2^16 (64 MiB),
+    // 128-bit salt, 256-bit tag. https://www.rfc-editor.org/rfc/rfc9106.txt#section-4
     private const val MEMORY_KB = 64 * 1024
     private const val PASSES = 3
-    private const val LANES = 1
+    private const val LANES = 4
 
     fun seal(plain: ByteArray, passphrase: CharArray): ByteArray {
         val random = SecureRandom()

@@ -15,6 +15,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.ShapeDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import com.yaz.contacts.ui.component.BoldButton
@@ -51,7 +52,6 @@ import com.yaz.contacts.ui.component.ZoneAlertDialog
 import com.yaz.contacts.ui.component.rememberHaptics
 import com.yaz.contacts.ui.component.PageGutter
 import com.yaz.contacts.ui.icon.AppIcons
-import com.yaz.contacts.ui.theme.AlertRed
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 
@@ -113,7 +113,7 @@ fun LabelScreen(
                     if (emails.isNotEmpty() && Reach.canEmail(context)) ActionTile(AppIcons.Email, "Email all") { Reach.email(context, emails) }
                     ActionTile(AppIcons.PersonAdd, "Add people") { adding = true }
                     ActionTile(AppIcons.Edit, "Rename") { renaming = true }
-                    ActionTile(AppIcons.Delete, "Delete label", AlertRed) { deleting = true }
+                    ActionTile(AppIcons.Delete, "Delete label", MaterialTheme.colorScheme.error) { deleting = true }
                 }
             }
             // One thing said; its action is the Add people tile just above.
@@ -198,7 +198,7 @@ fun LabelScreen(
                             onBack()
                         }
                     }
-                }) { Text("Delete", color = AlertRed) }
+                }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = { QuietButton(onClick = { deleting = false }) { Text("Cancel") } }
         )

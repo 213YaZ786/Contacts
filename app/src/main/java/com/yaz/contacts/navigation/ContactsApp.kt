@@ -64,6 +64,7 @@ import com.yaz.contacts.BuildConfig
 import com.yaz.contacts.core.contacts.Details
 import com.yaz.contacts.core.handoff.Drafts
 import com.yaz.contacts.core.handoff.PickKind
+import com.yaz.contacts.data.contacts.ContactWriter
 import com.yaz.contacts.data.settings.SettingsStore
 import com.yaz.contacts.feature.common.UndoPill
 import com.yaz.contacts.feature.common.rememberUndo
@@ -94,6 +95,15 @@ import com.yaz.contacts.ui.icon.AppIcons
 import kotlinx.coroutines.withTimeoutOrNull
 import org.koin.compose.koinInject
 import kotlin.math.roundToInt
+
+/**
+ * The page that reads a business card, given as a CompositionLocal so a test draws its own: the camera and the text
+ * engine are not on the JVM.
+ * https://developer.android.com/guide/navigation/use-graph/programmatic
+ */
+val LocalCardScreen = androidx.compose.runtime.staticCompositionLocalOf<@Composable (() -> Unit, (Details) -> Unit) -> Unit> {
+    { onBack, onDetails -> com.yaz.contacts.feature.scan.CardScanScreen(onBack = onBack, onDetails = onDetails) }
+}
 
 /**
  * How the app was opened: from the launcher (the list), or by another app
@@ -216,22 +226,22 @@ private fun ContactsNavHost(nav: NavHostController, start: String, finish: ((Int
         ) { entry ->
             val id = entry.arguments?.getLong("id")?.takeIf { it >= 0 }
             val me = entry.arguments?.getBoolean("me") == true
-            val prefill = entry.arguments?.getLong("draft")?.takeIf { it >= 0 }?.let { drafts.peek(it) as? Details }
+            val given = entry.arguments?.getLong("draft")?.takeIf { it >= 0 }
+            val prefill = given?.let { drafts.peek(it) as? Details }
+            val card by entry.savedStateHandle.getStateFlow("card", -1L).collectAsState()
             ReadableScroll {
                 EditorScreen(
                     contactId = id,
                     prefill = prefill,
                     me = me,
                     onCard = { nav.navigate(Routes.CARD) },
+                    card = drafts.peek(card) as? Details,
+                    onCardTaken = { entry.savedStateHandle["card"] = -1L },
                     onClose = ::back,
                     onSaved = { saved ->
-                        if (finish != null) {
-                            // Asked by another app: back to it, with the contact saved.
-                            finish(Intent().setData(saved.uri))
-                        } else if (id == null) {
-                            nav.popBackStack()
-                            nav.navigate(Routes.contact(saved.contactId))
-                        } else nav.popBackStack()
+                        // The caller asked for this editor itself when the app opened on it (an insert, an edit). A new
+                        // contact, or one the chooser handed a draft for, is shown once saved.
+                        onSaveFinished(nav, saved, finish.takeIf { start.startsWith("edit?") }, startActivityInApp = id == null || given != null)
                     }
                 )
             }
@@ -242,8 +252,8 @@ private fun ContactsNavHost(nav: NavHostController, start: String, finish: ((Int
                 ChooseScreen(
                     adding = drafts.peek(draft) as? Details,
                     onClose = ::back,
-                    onNew = { nav.navigate(Routes.edit(null, draft)) },
-                    onExisting = { nav.navigate(Routes.edit(it, draft)) }
+                    onNew = { startActivityAndForwardResult(nav, Routes.edit(null, draft)) },
+                    onExisting = { startActivityAndForwardResult(nav, Routes.edit(it, draft)) }
                 )
             }
         }
@@ -345,10 +355,19 @@ private fun ContactsNavHost(nav: NavHostController, start: String, finish: ((Int
             })
         }
         composable(Routes.CARD) {
-            com.yaz.contacts.feature.scan.CardScanScreen(onBack = ::back, onDetails = { details ->
-                nav.popBackStack()
-                nav.navigate(Routes.edit(null, drafts.put(details)))
-            })
+            val cardScreen = LocalCardScreen.current
+            // Opened from the editor, the card goes back to it as the previous screen's result; from Tidy up, it opens one.
+            // https://developer.android.com/guide/navigation/use-graph/programmatic
+            cardScreen(::back) { details ->
+                val editor = nav.previousBackStackEntry?.takeIf { it.destination.route == Routes.EDIT }
+                if (editor != null) {
+                    editor.savedStateHandle["card"] = drafts.put(details)
+                    nav.popBackStack()
+                } else {
+                    nav.popBackStack()
+                    nav.navigate(Routes.edit(null, drafts.put(details)))
+                }
+            }
         }
         composable(Routes.SCAN) {
             com.yaz.contacts.feature.scan.ScanScreen(onBack = ::back, onCard = { text ->
@@ -366,6 +385,29 @@ private fun ContactsNavHost(nav: NavHostController, start: String, finish: ((Int
     // After the NavHost, so it takes the back gesture before the NavHost's
     // predictive pop can.
     PlainBack(nav)
+}
+
+/**
+ * ContactEditorActivity's onSaveFinished: an editor that is to finish on save (mFinishActivityOnSaveCompleted, here the
+ * one the caller asked for) sets the saved contact as its result ([setResult]); else the saved contact is shown in the
+ * app and the editor finishes. An editor opened over a page or the list goes back to it, which shows what was saved.
+ * https://raw.githubusercontent.com/LineageOS/android_packages_apps_Contacts/lineage-24.0/src/com/android/contacts/activities/ContactEditorActivity.java#onSaveFinished
+ */
+private fun onSaveFinished(nav: NavHostController, saved: ContactWriter.Saved, setResult: ((Intent?) -> Unit)?, startActivityInApp: Boolean) {
+    val resultIntent = Intent().setData(saved.uri)
+    if (setResult != null) setResult(resultIntent)
+    else if (startActivityInApp) nav.navigate(Routes.contact(saved.contactId)) { popUpTo(Routes.EDIT) { inclusive = true } }
+    else nav.popBackStack()
+}
+
+/**
+ * ContactSelectionActivity's startActivityAndForwardResult: the chooser hands what it was given to the editor and
+ * finishes, so Back from there leaves to whoever asked for the chooser.
+ * https://raw.githubusercontent.com/LineageOS/android_packages_apps_Contacts/lineage-24.0/src/com/android/contacts/activities/ContactSelectionActivity.java#startActivityAndForwardResult
+ */
+private fun startActivityAndForwardResult(nav: NavHostController, intent: String) {
+    // Forward extras to the new activity (the draft's id, in the route), then finish this one.
+    nav.navigate(intent) { popUpTo(Routes.CHOOSE) { inclusive = true } }
 }
 
 /** The list, the way to a new contact floating over it, the first launch page until closed. */

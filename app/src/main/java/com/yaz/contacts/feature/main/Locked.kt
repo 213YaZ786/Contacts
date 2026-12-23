@@ -11,6 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
@@ -31,17 +32,18 @@ fun ComponentActivity.Locked(content: @Composable () -> Unit) {
     val store: SettingsStore = koinInject()
     val settings by store.settings.collectAsState()
     // Locked only while the phone has a lock of its own to open it with.
-    if (!settings.lock || !AppLock.possible(this)) {
-        content()
-        return
-    }
+    val locking = settings.lock && AppLock.possible(this)
     val open by AppLock.open.collectAsState()
-    LifecycleResumeEffect(Unit) {
+    if (locking) LifecycleResumeEffect(Unit) {
         AppLock.back(settings.lockAfterSeconds * 1000L)
         onPauseOrDispose { AppLock.leave() }
     }
-    if (open) {
-        content()
+    // What the pages hold (a form half typed) is kept while the lock screen stands in front, and comes back with them:
+    // one call site, its state saved as the content leaves.
+    // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/runtime/runtime-saveable/src/commonMain/kotlin/androidx/compose/runtime/saveable/SaveableStateHolder.kt#SaveableStateProvider
+    val holder = rememberSaveableStateHolder()
+    if (!locking || open) {
+        holder.SaveableStateProvider("contacts") { content() }
         return
     }
     val activity = this

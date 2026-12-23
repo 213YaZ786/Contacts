@@ -57,8 +57,6 @@ import com.yaz.contacts.ui.component.ZoneSurface
 import com.yaz.contacts.ui.component.rememberHaptics
 import com.yaz.contacts.ui.component.PageGutter
 import com.yaz.contacts.ui.icon.AppIcons
-import com.yaz.contacts.ui.theme.AlertRed
-import com.yaz.contacts.ui.theme.StarGold
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -116,7 +114,7 @@ fun PersonLine(
                     WrappedName(name, MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f, fill = false))
                     if (starred) {
                         Spacer(Modifier.width(6.dp))
-                        Icon(AppIcons.Star, contentDescription = "Favorite", tint = StarGold, modifier = Modifier.padding(top = 2.dp).size(16.dp))
+                        Icon(AppIcons.Star, contentDescription = "Favorite", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 2.dp).size(16.dp))
                     }
                 }
                 // A company or an address is never cut either: it wraps under the name.
@@ -277,14 +275,14 @@ fun DeleteQuestion(what: String, days: Int, onDismiss: () -> Unit, onDelete: () 
     val haptics = rememberHaptics()
     ZoneAlertDialog(
         onDismissRequest = onDismiss,
-        icon = { Icon(AppIcons.Delete, contentDescription = null, tint = AlertRed) },
+        icon = { Icon(AppIcons.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
         title = { Text("Delete $what?") },
         text = { Text("Kept $days days in the trash") },
         confirmButton = {
             BoldButton(filled = true, onClick = {
                 haptics.reject()
                 onDelete()
-            }) { Text("Delete", color = AlertRed) }
+            }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
         },
         dismissButton = { QuietButton(onClick = onDismiss) { Text("Cancel") } }
     )

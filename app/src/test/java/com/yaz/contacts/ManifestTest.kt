@@ -60,6 +60,13 @@ class ManifestTest {
         assertTrue("com.yaz.store.permission.DOOR" in names)
     }
 
+    // The debug Store's door stands behind its own permission, or a debug build never reaches it (StoreLink's header).
+    @Test
+    fun `the debug Store's door is asked for in a debug build`() {
+        val names = merged().all("uses-permission").map { it.attr("name") }
+        assertTrue("com.yaz.store.debug.permission.DOOR" in names)
+    }
+
     // The unit tests run on the debug build, whose manifest adds the debug Store (src/debug/AndroidManifest.xml).
     @Test
     fun `Store and the debug Store are seen`() {
@@ -87,6 +94,18 @@ class ManifestTest {
         )
         val main = component("activity", "com.yaz.contacts.MainActivity")
         assertEquals(setOf("android.intent.action.MAIN", "android.intent.action.VIEW"), actions(main))
+    }
+
+    // "The contacts app" is asked for by its category, and an implicit intent only finds a filter with DEFAULT, as the
+    // model's (https://raw.githubusercontent.com/LineageOS/android_packages_apps_Contacts/lineage-24.0/AndroidManifest.xml#intent-filter).
+    @Test
+    fun `the launcher entry is also the contacts category`() {
+        val main = component("activity", "com.yaz.contacts.MainActivity")
+        val launcher = main.all("intent-filter").single { "android.intent.action.MAIN" in actions(it) }
+        val categories = launcher.all("category").map { it.attr("name") }.toSet()
+        assertTrue("android.intent.category.LAUNCHER" in categories)
+        assertTrue("android.intent.category.APP_CONTACTS" in categories)
+        assertTrue("android.intent.category.DEFAULT" in categories)
     }
 
     @Test
