@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <!-- Only apps signed with the user's own key (SMS, Dialer) may hand over
          what contacts share through the encrypted chat. -->
@@ -143,8 +144,10 @@
             android:theme="@style/Theme.Contacts">
             <!-- The launcher's entry, and the contacts app asked for by its category (APP_CONTACTS), with the categories
                  of the model's filter
-                 (https://raw.githubusercontent.com/LineageOS/android_packages_apps_Contacts/lineage-24.0/AndroidManifest.xml#intent-filter). -->
-            <intent-filter>
+                 (https://raw.githubusercontent.com/LineageOS/android_packages_apps_Contacts/lineage-24.0/AndroidManifest.xml#intent-filter).
+                 AppLinkUrlError asks every BROWSABLE filter for a link's data; the launcher's entry is no link.
+                 https://developer.android.com/studio/write/lint#suppressing_lint_checks_in_xml -->
+            <intent-filter tools:ignore="AppLinkUrlError">
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.LAUNCHER" />
