@@ -47,6 +47,10 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -145,6 +149,32 @@ val PERSON_COLOURS = listOf(
     0xFF6D4C41.toInt(), 0xFF546E7A.toInt()
 )
 
+/** PERSON_COLOURS in plain English, in their order, Material's names of these tones: what TalkBack reads. */
+val PERSON_COLOUR_DESCRIPTIONS = listOf(
+    "Wallpaper colour",
+    "Red", "Pink", "Purple", "Deep purple",
+    "Indigo", "Blue", "Cyan", "Teal",
+    "Green", "Lime", "Yellow", "Orange",
+    "Brown", "Blue grey"
+)
+
+// A swatch's description, from the list beside the colours, else its number. The chosen one is said by selectable's
+// own state, not by a second string.
+// https://android.googlesource.com/platform/frameworks/opt/colorpicker/+/refs/heads/main/src/com/android/colorpicker/ColorPickerPalette.java#setSwatchDescription
+// not ported: drawPalette (in app/src/main/java/com/yaz/contacts/feature/contact/Dialogs.kt#MonogramDialog)
+// not ported: createColorSwatch (in app/src/main/java/com/yaz/contacts/feature/contact/Dialogs.kt#MonogramDialog)
+// not ported: createTableRow (platform: EvenRows lays out the rows)
+// not ported: addSwatchToRow (platform: no serpentine rows in EvenRows)
+// not ported: createBlankSpace (platform: EvenRows needs no blank cells)
+fun SemanticsPropertyReceiver.setSwatchDescription(index: Int, contentDescriptions: List<String>) {
+    val description = if (contentDescriptions.size > index) {
+        contentDescriptions[index]
+    } else {
+        "Colour ${index + 1}"
+    }
+    contentDescription = description
+}
+
 /**
  * A person's colour and their monogram when there is no photo: an emoji,
  * or one or two letters in a font, on their colour. Seen live as chosen;
@@ -162,8 +192,10 @@ fun MonogramDialog(name: String, current: Look, onDismiss: () -> Unit, onPick: (
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.verticalScroll(rememberScrollState())) {
                 ContactAvatar(name, null, 88.dp, look = look.forAvatar())
                 // Each colour a 48 dp target, as PosterScreen's swatches.
-                EvenRows(minSlot = 48.dp, gap = 4.dp) {
-                    PERSON_COLOURS.forEach { c ->
+                // One group, one of its colours selected:
+                // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/foundation/foundation/src/commonMain/kotlin/androidx/compose/foundation/selection/Selectable.kt#selectable
+                EvenRows(minSlot = 48.dp, gap = 4.dp, modifier = Modifier.selectableGroup()) {
+                    PERSON_COLOURS.forEachIndexed { index, c ->
                         val colour = if (c == 0) accent else Color(c)
                         val chosen = c == look.color
                         Box(
@@ -171,11 +203,11 @@ fun MonogramDialog(name: String, current: Look, onDismiss: () -> Unit, onPick: (
                             modifier = Modifier
                                 .aspectRatio(1f)
                                 .clip(CircleShape)
-                                .clickable {
+                                .selectable(selected = chosen, role = Role.RadioButton) {
                                     haptics.tick()
                                     look = look.copy(color = c)
                                 }
-                                .semantics { contentDescription = if (c == 0) "Wallpaper colour" else "Colour" }
+                                .semantics { setSwatchDescription(index, PERSON_COLOUR_DESCRIPTIONS) }
                                 // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/InteractiveComponentSize.kt#minimumInteractiveComponentSize
                                 .minimumInteractiveComponentSize()
                         ) {

@@ -38,8 +38,11 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasClickAction
-import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -56,6 +59,7 @@ import com.yaz.contacts.feature.contact.InfoRow
 import com.yaz.contacts.feature.contact.InfoZone
 import com.yaz.contacts.feature.contact.MonogramDialog
 import com.yaz.contacts.feature.contact.PERSON_COLOURS
+import com.yaz.contacts.feature.contact.PERSON_COLOUR_DESCRIPTIONS
 import com.yaz.contacts.feature.contact.Poster
 import com.yaz.contacts.feature.contact.PosterScreen
 import com.yaz.contacts.feature.edit.EditorScreen
@@ -208,11 +212,11 @@ class MaterialSizesTest : ScreenshotBase() {
     @Config(qualifiers = "w360dp-h760dp-xhdpi")
     fun thePosterColoursTake48DpAndTheChosenOneReads() {
         show { PosterScreen(id = 1, onBack = {}, shown = People.longDetails) }
-        val swatches = compose.onAllNodes(hasContentDescription("Colour") or hasContentDescription("Wallpaper colour")).fetchSemanticsNodes()
+        val swatches = compose.onAllNodes(isSelectable()).fetchSemanticsNodes()
         assertEquals(PERSON_COLOURS.size, swatches.size)
         swatches.forEach { assertTrue("${dp(it.size.width)} x ${dp(it.size.height)} dp", dp(it.size.width) >= 47.5f && dp(it.size.height) >= 47.5f) }
         // Yellow chosen: its mark is black, as contrast() says, never white on a light colour.
-        val yellow = compose.onAllNodes(hasContentDescription("Colour"))[PERSON_COLOURS.indexOf(0xFFFDD835.toInt()) - 1]
+        val yellow = compose.onNodeWithContentDescription("Yellow")
         yellow.performScrollTo()
         yellow.performClick()
         settle()
@@ -231,10 +235,36 @@ class MaterialSizesTest : ScreenshotBase() {
             minTouchTargetSize = LocalViewConfiguration.current.minimumTouchTargetSize
             MonogramDialog("Marie Martin", Look(), onDismiss = {}, onPick = {})
         }
-        val swatches = compose.onAllNodes(hasContentDescription("Colour") or hasContentDescription("Wallpaper colour"))
+        val swatches = compose.onAllNodes(isSelectable())
         repeat(PERSON_COLOURS.size) {
             swatches[it].assertWidthIsAtLeast(minTouchTargetSize.width).assertHeightIsAtLeast(minTouchTargetSize.height)
         }
+    }
+
+    // Each swatch said by its colour's name and the chosen one as selected, in the dialog and on the poster:
+    // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/foundation/foundation/src/androidDeviceTest/kotlin/androidx/compose/foundation/selection/SelectableTest.kt#selectable_defaultClicks
+    @Test
+    fun theMonogramColoursAreNamedAndTheChosenOneSelected() {
+        show { MonogramDialog("Marie Martin", Look(), onDismiss = {}, onPick = {}) }
+        namedAndSelectable()
+    }
+
+    @Test
+    fun thePosterColoursAreNamedAndTheChosenOneSelected() {
+        show { PosterScreen(id = 1, onBack = {}, shown = People.longDetails) }
+        namedAndSelectable()
+    }
+
+    private fun namedAndSelectable() {
+        assertEquals(PERSON_COLOURS.size, PERSON_COLOUR_DESCRIPTIONS.toSet().size)
+        PERSON_COLOUR_DESCRIPTIONS.forEach { compose.onNodeWithContentDescription(it).assert(isSelectable()) }
+        val wallpaper = compose.onNodeWithContentDescription("Wallpaper colour")
+        val red = compose.onNodeWithContentDescription("Red")
+        wallpaper.assertIsSelected()
+        red.assertIsNotSelected().performScrollTo().performClick()
+        settle()
+        red.assertIsSelected()
+        wallpaper.assertIsNotSelected()
     }
 
     @Test
@@ -433,7 +463,7 @@ class MaterialSizesTest : ScreenshotBase() {
         val range = compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange))
             .fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange]
         assertEquals(0f, range.maxValue(), 1f)
-        val lowest = compose.onAllNodes(hasContentDescription("Colour")).fetchSemanticsNodes().maxOf { it.boundsInRoot.bottom }
+        val lowest = compose.onAllNodes(isSelectable()).fetchSemanticsNodes().maxOf { it.boundsInRoot.bottom }
         val gap = dp(compose.onNode(button("Save")).fetchSemanticsNode().boundsInRoot.top - lowest)
         assertTrue("$gap dp above Save", gap >= 0f && gap <= 66f)
     }
@@ -442,7 +472,7 @@ class MaterialSizesTest : ScreenshotBase() {
     @Config(qualifiers = "w411dp-h640dp-420dpi", fontScale = 2f)
     fun thePostersChoicesAreAllReachedInAShortWindow() {
         show { PosterScreen(id = 1, onBack = {}, shown = People.longDetails) }
-        val colours = compose.onAllNodes(hasContentDescription("Colour") or hasContentDescription("Wallpaper colour"))
+        val colours = compose.onAllNodes(isSelectable())
         repeat(PERSON_COLOURS.size) { reached(colours[it]) }
     }
 

@@ -1,0 +1,6 @@
+# Calls kept off the theme's MotionScheme (ui/MotionOnSchemeTest.kt): file | part of the call | reason | source
+
+# Clocks, not motions: the scheme gives springs, and neither of these can be one.
+feature/common/Parts.kt | UNDO_MS | the undo's countdown, its ring draining over the undo's own five seconds; a spring has no set duration | https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/animation/animation-core/src/commonMain/kotlin/androidx/compose/animation/core/AnimationSpec.kt#tween
+feature/nfc/TapScreen.kt | 2400 | an endless loop read as a script of phases; infiniteRepeatable takes a duration based spec, never a spring | https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/animation/animation-core/src/commonMain/kotlin/androidx/compose/animation/core/AnimationSpec.kt#infiniteRepeatable
+ui/component/LoadingMark.kt | LOOP_MILLIS | an endless loop over the wave's sprite frames; infiniteRepeatable takes a duration based spec, never a spring | https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/animation/animation-core/src/commonMain/kotlin/androidx/compose/animation/core/AnimationSpec.kt#infiniteRepeatable

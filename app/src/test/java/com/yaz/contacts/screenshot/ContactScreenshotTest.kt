@@ -68,10 +68,9 @@ class ContactScreenshotTest : ScreenshotBase() {
         ContactScreen(id = 13, onBack = {}, onEdit = {}, onDeleted = {}, shown = People.longWordDetails)
     }
 
-    // Their colour and monogram, the dialog's own window, then at 200 % and 360 dp, as Frontr's
-    // DialogLinesScreenshotTest takes its folder's dialog:
-    // https://github.com/213YaZ786/Frontr/blob/main/app/src/test/java/com/frontr/app/screenshot/DialogLinesScreenshotTest.kt#deleteFolder
-    // not ported: deleteFolderPlain, deleteFolderEdge's onPhone and drawn (in app/src/test/java/com/yaz/contacts/screenshot/ScreenshotBase.kt#captureEdge)
+    // Their colour and monogram, the dialog's own window, then at 200 % and 360 dp, each picture taken as Now in
+    // Android's captureForDevice takes it (ScreenshotBase#capture):
+    // https://raw.githubusercontent.com/android/nowinandroid/main/core/screenshot-testing/src/main/kotlin/com/google/samples/apps/nowinandroid/core/testing/util/ScreenshotHelper.kt#captureForDevice
     // The clock held, a dialog's text fields never resting.
     @Test
     fun monogram() = capture("contact_monogram", window = true, held = true) {

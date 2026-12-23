@@ -4,7 +4,6 @@ import android.provider.ContactsContract
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -50,8 +49,9 @@ import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
@@ -202,18 +202,20 @@ fun PosterScreen(
                 }
             }
             // Each colour a 48 dp target, its disc in the middle; the chosen one marked in a colour that reads on it.
-            EvenRows(minSlot = 48.dp, gap = 4.dp, modifier = Modifier.widthIn(max = 400.dp)) {
+            // One group, one of its colours selected, as MonogramDialog's swatches:
+            // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/foundation/foundation/src/commonMain/kotlin/androidx/compose/foundation/selection/Selectable.kt#selectable
+            EvenRows(minSlot = 48.dp, gap = 4.dp, modifier = Modifier.widthIn(max = 400.dp).selectableGroup()) {
                 val accent = MaterialTheme.colorScheme.primary
-                PERSON_COLOURS.forEach { c ->
+                PERSON_COLOURS.forEachIndexed { index, c ->
                     val colour = if (c == 0) accent else Color(c)
                     val chosen = c == look.color
                     Box(
                         Modifier.clip(CircleShape)
-                            .clickable(role = Role.Button) {
+                            .selectable(selected = chosen, role = Role.RadioButton) {
                                 haptics.tick()
                                 look = look.copy(color = c)
                             }
-                            .semantics { contentDescription = if (c == 0) "Wallpaper colour" else "Colour" }
+                            .semantics { setSwatchDescription(index, PERSON_COLOUR_DESCRIPTIONS) }
                             // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/InteractiveComponentSize.kt#minimumInteractiveComponentSize
                             .minimumInteractiveComponentSize(),
                         contentAlignment = Alignment.Center
