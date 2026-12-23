@@ -44,10 +44,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.util.fastFirst
 import com.yaz.contacts.ui.component.BoldButton
 import com.yaz.contacts.ui.component.ContactAvatar
 import com.yaz.contacts.ui.component.QuietButton
@@ -193,9 +197,53 @@ fun ListHeading(text: String, modifier: Modifier = Modifier) {
         style = MaterialTheme.typography.titleSmall,
         fontWeight = FontWeight.SemiBold,
         color = MaterialTheme.colorScheme.primary,
-        modifier = modifier.widthIn(max = LineWidth).fillMaxWidth().padding(start = 8.dp, top = 10.dp)
+        // On the line of its rows' content (PersonLine's 14 dp).
+        modifier = modifier.widthIn(max = LineWidth).fillMaxWidth().padding(start = 14.dp, top = 10.dp)
     )
 }
+
+/**
+ * [content] above [choices], sized in one pass so nothing jumps: the choices are measured first and the content takes
+ * what [room] they leave, from [floor] to [ceiling]. The room is given, as under a scroll the height has no bound; a
+ * short window then scrolls to all of it. [choices] is the source's navigation suite, placed under the content.
+ */
+// https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3-adaptive-navigation-suite/src/commonMain/kotlin/androidx/compose/material3/adaptive/navigationsuite/NavigationSuiteScaffold.kt#L394-L482
+@Composable
+fun ContentOverChoices(
+    room: Dp,
+    floor: Dp,
+    choices: @Composable () -> Unit,
+    ceiling: Dp = Dp.Infinity,
+    content: @Composable () -> Unit,
+) {
+    Layout({
+        // Wrap the choices and content composables each in a Box to not propagate the parent's min constraints to
+        // its children.
+        Box(Modifier.layoutId(NavigationSuiteLayoutIdTag)) { choices() }
+        Box(Modifier.layoutId(ContentLayoutIdTag), contentAlignment = Alignment.TopCenter) { content() }
+    }) { measurables, constraints ->
+        val looseConstraints = constraints.copy(minWidth = 0, minHeight = 0)
+        val navigationPlaceable =
+            measurables.fastFirst { it.layoutId == NavigationSuiteLayoutIdTag }.measure(looseConstraints)
+        val layoutWidth = constraints.maxWidth
+        val contentHeight = (room.roundToPx() - navigationPlaceable.height)
+            .coerceAtLeast(floor.roundToPx())
+            .coerceAtMost(ceiling.roundToPx())
+        // The whole width, so the content stands in its middle.
+        val contentPlaceable =
+            measurables
+                .fastFirst { it.layoutId == ContentLayoutIdTag }
+                .measure(constraints.copy(minWidth = layoutWidth, minHeight = contentHeight, maxHeight = contentHeight))
+        layout(layoutWidth, contentHeight + navigationPlaceable.height) {
+            // Place content above the choices.
+            contentPlaceable.placeRelative(0, 0)
+            navigationPlaceable.placeRelative(0, contentHeight)
+        }
+    }
+}
+
+private const val NavigationSuiteLayoutIdTag = "navigationSuite"
+private const val ContentLayoutIdTag = "content"
 
 /** What was just done, with a way to take it back while the ring empties. */
 @Stable
@@ -249,9 +297,12 @@ fun BoxScope.UndoPill(state: UndoState, bottom: androidx.compose.ui.unit.Dp = 24
                         undo()
                     }) {
                         Box(contentAlignment = Alignment.Center) {
+                            // The ring in the scheme's accent, Material's colour of a progress indicator.
+                            // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/MaterialTheme.kt#colorScheme
+                            val colour = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
                             androidx.compose.foundation.Canvas(Modifier.size(30.dp)) {
                                 drawArc(
-                                    color = androidx.compose.ui.graphics.Color.Gray.copy(alpha = 0.35f),
+                                    color = colour,
                                     startAngle = -90f, sweepAngle = 360f * ring.value, useCenter = false,
                                     style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx())
                                 )

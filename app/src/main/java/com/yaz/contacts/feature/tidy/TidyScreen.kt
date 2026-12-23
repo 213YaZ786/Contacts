@@ -135,7 +135,7 @@ fun TidyScreen(
             InfoZone(if (duplicates.isEmpty()) "Saved twice" else "Saved twice, ${duplicates.size}") {
                 if (duplicates.isEmpty()) InfoRow(AppIcons.CheckCircle, "No one is saved twice", null, onClick = null)
                 duplicates.forEach { group ->
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 8.dp, bottom = 8.dp)) {
                         FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             group.forEach { c ->
                                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(end = 4.dp)) {

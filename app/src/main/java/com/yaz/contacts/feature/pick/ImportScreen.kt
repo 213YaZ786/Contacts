@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import com.yaz.contacts.ui.component.ChoiceDialog
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -240,7 +241,9 @@ fun ImportScreen(
             if (accounts.size > 1 && !cards.isNullOrEmpty()) {
                 Row(horizontalArrangement = Arrangement.Center, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                     FloatingPane(shape = CircleShape, onClick = { choosingAccount = true }) {
-                        Text("Save in " + (account?.let(::accountLabel) ?: "This phone"), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp))
+                        // At least Material's 48 dp target, its words in the middle.
+                        // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/InteractiveComponentSize.kt#minimumInteractiveComponentSize
+                        Text("Save in " + (account?.let(::accountLabel) ?: "This phone"), style = MaterialTheme.typography.labelLarge, modifier = Modifier.minimumInteractiveComponentSize().padding(horizontal = 16.dp, vertical = 9.dp))
                     }
                 }
             }

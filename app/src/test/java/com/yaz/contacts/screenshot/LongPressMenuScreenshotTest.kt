@@ -117,7 +117,7 @@ class LongPressMenuScreenshotTest : ScreenshotBase() {
                 compose.mainClock.autoAdvance = true
                 compose.activity.setContent {
                     CompositionLocalProvider(LocalInspectionMode provides true) {
-                        AppTheme(darkTheme = night, dynamicColor = false) {
+                        AppTheme(darkTheme = night) {
                             val glass = rememberGlassLook(MaterialTheme.colorScheme, true, quiet = true)
                             CompositionLocalProvider(LocalGlass provides glass, LocalContentColor provides MaterialTheme.colorScheme.onBackground) {
                                 androidx.compose.runtime.key(suffix) {

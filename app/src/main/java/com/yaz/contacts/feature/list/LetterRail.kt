@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.ShapeDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -88,6 +89,7 @@ fun LetterRail(
     val density = LocalDensity.current
     val jump by rememberUpdatedState(onLetter)
     val style = MaterialTheme.typography.labelSmall
+    val motion = MaterialTheme.motionScheme
     val textMeasurer = rememberTextMeasurer()
     var railHeight by remember { mutableFloatStateOf(1f) }
     var touched by remember { mutableStateOf<String?>(null) }
@@ -118,8 +120,10 @@ fun LetterRail(
             Box(Modifier.width(64.dp)) {
                 androidx.compose.animation.AnimatedVisibility(
                     visible = touched != null,
-                    enter = scaleIn(initialScale = 0.6f) + fadeIn(),
-                    exit = scaleOut(targetScale = 0.6f) + fadeOut(),
+                    // The theme's springs: the scale on its spatial spec, the fade on its effects spec.
+                    // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/MaterialTheme.kt#motionScheme
+                    enter = scaleIn(motion.fastSpatialSpec(), initialScale = 0.6f) + fadeIn(motion.fastEffectsSpec()),
+                    exit = scaleOut(motion.fastSpatialSpec(), targetScale = 0.6f) + fadeOut(motion.fastEffectsSpec()),
                     modifier = Modifier.offset { IntOffset(0, (fingerY - with(density) { 28.dp.toPx() }).roundToInt()) }
                 ) {
                     var last by remember { mutableStateOf("") }
@@ -135,15 +139,11 @@ fun LetterRail(
                     }
                 }
             }
-            Spacer(Modifier.width(6.dp))
             ZoneSurface(
                 // The rail's chip: Material 3's large corner, 16 dp (ShapeDefaults,
                 // https://developer.android.com/reference/kotlin/androidx/compose/material3/ShapeDefaults).
                 shape = ShapeDefaults.Large,
-                // A minimum width, never a fixed one: its letters are labelSmall, 14 sp since point 5, and grow with the font.
                 modifier = Modifier
-                    .widthIn(min = 28.dp)
-                    .onSizeChanged { railHeight = it.height.toFloat().coerceAtLeast(1f) }
                     // TalkBack: the rail's name, and every letter as an action, the hidden ones too.
                     .semantics {
                         contentDescription = "Jump to a letter"
@@ -171,13 +171,15 @@ fun LetterRail(
                         awaitEachGesture {
                             val down = awaitFirstDown()
                             down.consume()
-                            focusEvent(down.position.y)
+                            // The chip stands centred in its target: a touch is read from the chip's own top.
+                            val top = (size.height - railHeight) / 2f
+                            focusEvent(down.position.y - top)
                             while (true) {
                                 val event = awaitPointerEvent()
                                 val change = event.changes.firstOrNull { it.id == down.id } ?: break
                                 if (!change.pressed) break
                                 change.consume()
-                                focusEvent(change.position.y)
+                                focusEvent(change.position.y - top)
                             }
                             // focusEnd: the rail no longer active. Changed: the last letter sent is forgotten, so a
                             // touch on the same letter after the list moved jumps there again.
@@ -186,6 +188,12 @@ fun LetterRail(
                             lastEmittedLetter = null
                         }
                     }
+                    // Material's 48 dp target around the slim chip; above it, TalkBack and the touches take all of it.
+                    // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/InteractiveComponentSize.kt#minimumInteractiveComponentSize
+                    .minimumInteractiveComponentSize()
+                    // A minimum width, never a fixed one: its letters are labelSmall, 14 sp since point 5, and grow with the font.
+                    .widthIn(min = 28.dp)
+                    .onSizeChanged { railHeight = it.height.toFloat().coerceAtLeast(1f) }
             ) {
                 Layout(
                     content = {

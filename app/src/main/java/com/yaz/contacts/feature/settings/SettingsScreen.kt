@@ -339,13 +339,15 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = koinViewMo
                 bottom = 0.dp,
                 scroll = if (wide) detailScroll else compactScroll,
                 softEdge = true,
-                // "Settings" small and centred on the top line: the sections start 16 dp under it.
+                // "Settings" small and centred on the top line: the sections start 16 dp under its row.
                 top = { FloatingTop("Settings") }
             ) { padding ->
+                // FloatingTop's 8 dp under its row are half of the 16: the header counts for 8 dp less.
+                val underRow = (padding.calculateTopPadding() - 8.dp).coerceAtLeast(0.dp)
                 if (wide) {
                     SettingsListDetail(
-                        // SettingsListDetail adds its own 24 dp: 8 dp less in the header gives the 16.
-                        padding = PaddingValues(top = (padding.calculateTopPadding() - 8.dp).coerceAtLeast(0.dp)),
+                        // SettingsListDetail adds its own 24 dp: 8 dp less again gives the 16.
+                        padding = PaddingValues(top = (underRow - 8.dp).coerceAtLeast(0.dp)),
                         sections = SECTIONS,
                         section = section,
                         onSection = { sectionId = it.id },
@@ -361,7 +363,7 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = koinViewMo
                             .verticalScroll(compactScroll)
                             .padding(horizontal = LocalReadableInset.current)
                     ) {
-                        SettingsHeaderSpacer(padding)
+                        SettingsHeaderSpacer(PaddingValues(top = underRow))
                         Spacer(Modifier.height(16.dp))
                         SettingsFoldedSections(SECTIONS, open = openSection, onOpen = { openId = it?.id.orEmpty() }) { which ->
                             val list: List<SettingsTile> = sectionTiles(which, tiles, actions)

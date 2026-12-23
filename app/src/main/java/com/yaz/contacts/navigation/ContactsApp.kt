@@ -450,7 +450,9 @@ private fun Main(onOpen: (Long) -> Unit, onMakeMe: () -> Unit, onEdit: (Long) ->
                     ListScreen(onOpen = { picked = it }, onOpenPrivate = onPrivate, onMakeMe = { picked = null; onMakeMe() }, onOpenSettings = onOpenSettings, onOpenTidy = onOpenTidy, onImport = onImport, onImportText = onImportText)
                 }
                 Box(Modifier.weight(0.58f).fillMaxSize()) {
-                    androidx.compose.animation.Crossfade(picked, label = "pane") { id ->
+                    // On the theme's effects spring, as every animation here.
+                    // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/MaterialTheme.kt#motionScheme
+                    androidx.compose.animation.Crossfade(picked, animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(), label = "pane") { id ->
                         if (id == null) com.yaz.contacts.ui.component.EmptyZone(
                             title = "Choose someone",
                             message = "",

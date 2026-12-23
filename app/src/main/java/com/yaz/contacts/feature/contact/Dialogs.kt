@@ -245,7 +245,7 @@ private fun firstEmoji(text: String): String {
     return first.takeIf { c -> c.codePoints().anyMatch { Character.getType(it) == Character.OTHER_SYMBOL.toInt() || it >= 0x1F000 } }?.take(16) ?: ""
 }
 
-private fun contrast(argb: Int): Int {
+internal fun contrast(argb: Int): Int {
     val r = (argb shr 16) and 0xFF
     val g = (argb shr 8) and 0xFF
     val b = argb and 0xFF

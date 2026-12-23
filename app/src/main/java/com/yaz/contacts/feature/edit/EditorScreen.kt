@@ -42,6 +42,9 @@ import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ShapeDefaults
+import androidx.compose.material3.Badge
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import com.yaz.contacts.ui.component.BoldButton
@@ -81,6 +84,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
@@ -345,9 +349,12 @@ fun EditorScreen(
                 val shown = photo
                 if (shown != null) Image(shown.asImageBitmap(), "Photo", contentScale = ContentScale.Crop, modifier = Modifier.size(120.dp).clip(CircleShape))
                 else ContactAvatar(d.name.display(), if (photoRemoved) null else d.photo ?: d.thumbnail, 120.dp)
-                ZoneSurface(shape = CircleShape, accent = true, modifier = Modifier.size(38.dp)) {
-                    Box(contentAlignment = Alignment.Center) { Icon(AppIcons.AddPhoto, "Choose a picture", modifier = Modifier.size(20.dp)) }
-                }
+                // Material's large badge (16 dp, BadgeTokens.LargeSize), set in from the corner to sit on the face's edge.
+                Badge(
+                    modifier = Modifier.padding(end = 10.dp, bottom = 10.dp).testTag("photo-badge"),
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary
+                ) { Icon(AppIcons.AddPhoto, "Choose a picture", modifier = Modifier.size(12.dp)) }
             }
             // A read only raw contact's photo is shown, never taken away. With nothing to take away the button keeps
             // its room, hidden: a photo chosen or removed never moves the fields.
@@ -364,7 +371,9 @@ fun EditorScreen(
             // Where a new contact is saved; an existing one stays where it is.
             if (original == null && accounts.size > 1 && !me) {
                 FloatingPane(shape = CircleShape, onClick = { choosingAccount = true }) {
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp)) {
+                    // At least Material's 48 dp target.
+                    // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/InteractiveComponentSize.kt#minimumInteractiveComponentSize
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.minimumInteractiveComponentSize().padding(horizontal = 16.dp, vertical = 9.dp)) {
                         Icon(AppIcons.Account, null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
                         Text("Saved in " + (account?.let(::accountLabel) ?: "This phone"), style = MaterialTheme.typography.labelLarge)
@@ -374,8 +383,9 @@ fun EditorScreen(
 
             // A new contact from a paper card: read by the camera, the fields filled in for checking.
             if (contactId == null && !me && prefill == null) QuietButton(onClick = onCard) {
-                Icon(AppIcons.ContactPage, null)
-                Spacer(Modifier.width(8.dp))
+                // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/Button.kt#ButtonDefaults
+                Icon(AppIcons.ContactPage, null, modifier = Modifier.size(ButtonDefaults.IconSize))
+                Spacer(Modifier.width(ButtonDefaults.IconSpacing))
                 Text("Scan a business card")
             }
             // An optional field shows with "More fields", or once it holds something; a new contact starts on the first name.
@@ -653,7 +663,9 @@ private fun Group(title: String, content: @Composable ColumnScope.() -> Unit) {
     // A group on the page: Material 3's extra large corner, 28 dp (ShapeDefaults,
     // https://developer.android.com/reference/kotlin/androidx/compose/material3/ShapeDefaults).
     ZoneSurface(shape = ShapeDefaults.ExtraLarge, modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth()) {
-        Column(Modifier.animateContentSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
+        // On the theme's spatial spring, as every animation here.
+        // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/MaterialTheme.kt#motionScheme
+        Column(Modifier.animateContentSize(MaterialTheme.motionScheme.defaultSpatialSpec()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
     }
 }
 

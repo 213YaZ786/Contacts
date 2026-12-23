@@ -171,6 +171,9 @@ fun ListScreen(
     val undo = rememberUndo()
     val trash: Trash = koinInject()
     val scope = rememberCoroutineScope()
+    // The pages slide on the theme's spatial spring, as every animation here.
+    // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/MaterialTheme.kt#motionScheme
+    val motion = MaterialTheme.motionScheme
     var deleting by remember { mutableStateOf<List<Contact>>(emptyList()) }
     // Several people chosen at once, by a long press then taps.
     var selectedIds by rememberSaveable { mutableStateOf(chosenAtFirst) }
@@ -198,7 +201,7 @@ fun ListScreen(
     fun isListFragmentInSearchMode(): Boolean = query.isNotEmpty()
     fun isAllContactsFilter(): Boolean = specialFilter == null && pager.currentPage == 1
     fun switchToAllContacts() {
-        if (specialFilter != null) special = "" else scope.launch { pager.animateScrollToPage(1) }
+        if (specialFilter != null) special = "" else scope.launch { pager.animateScrollToPage(1, animationSpec = motion.defaultSpatialSpec()) }
     }
     // Returns true if the back event is handled in this method.
     fun maybeHandleInListFragment(): Boolean {
@@ -277,7 +280,7 @@ fun ListScreen(
                         onSelect = { i ->
                             if (i != pager.currentPage || specialFilter != null) haptics.firm()
                             special = ""
-                            scope.launch { pager.animateScrollToPage(i) }
+                            scope.launch { pager.animateScrollToPage(i, animationSpec = motion.defaultSpatialSpec()) }
                         },
                         modifier = Modifier.align(Alignment.BottomCenter).windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.navigationBars).padding(bottom = 16.dp)
                     )
@@ -494,11 +497,12 @@ private fun PeopleList(
     val rail = grouped && shown.size >= RAIL_FROM
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    val motion = MaterialTheme.motionScheme
     Box(Modifier.fillMaxSize()) {
         LazyColumn(
             state = list,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = PageGutter, end = if (railRoom) 40.dp else PageGutter, top = padding.calculateTopPadding() + 4.dp, bottom = padding.calculateBottomPadding()),
+            contentPadding = PaddingValues(start = PageGutter, end = if (railRoom) 48.dp else PageGutter, top = padding.calculateTopPadding() + 4.dp, bottom = padding.calculateBottomPadding()),
             verticalArrangement = Arrangement.spacedBy(8.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
@@ -542,7 +546,7 @@ private fun PeopleList(
                 items(group, key = { "c/${it.id}" }) { c ->
                     val menu = rememberPillMenu()
                     // No swipe on a line: it would fight the swipe between tabs (the user, 2026-10-29); the long press keeps its menu.
-                    Box(menu.tracker.animateItem()) {
+                    Box(menu.tracker.animateItem(fadeInSpec = motion.defaultEffectsSpec(), placementSpec = motion.defaultSpatialSpec(), fadeOutSpec = motion.fastEffectsSpec())) {
                         PersonLine(
                             name = Contacts.shown(c, lastFirst),
                             photo = c.photo,
@@ -585,9 +589,10 @@ private fun PeopleList(
                     // https://github.com/androidx/androidx/blob/androidx-main/compose/foundation/foundation/src/commonMain/kotlin/androidx/compose/foundation/lazy/LazyListState.kt#scrollToItem
                     scope.launch { list.scrollToItem(at) }
                 },
+                // At the edge: the rail's 48 dp target holds its own margin around the chip.
                 modifier = Modifier
                     .align(Alignment.CenterEnd)
-                    .padding(top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding(), end = 6.dp)
+                    .padding(top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding())
             )
         }
     }
@@ -637,8 +642,9 @@ internal fun SharedWithYouCard(people: List<Contact>, onOpen: (Long) -> Unit) {
         accent = true,
         modifier = Modifier.widthIn(max = LineWidth).fillMaxWidth()
     ) {
+        // Its heading and rows on the line of a person's row (PersonLine's 14 dp).
         androidx.compose.foundation.layout.Column(Modifier.padding(vertical = 6.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 14.dp, top = 8.dp, bottom = 4.dp)) {
                 androidx.compose.material3.Icon(AppIcons.Update, null)
                 Text("Shared with you", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(start = 10.dp))
             }
@@ -652,7 +658,7 @@ internal fun SharedWithYouCard(people: List<Contact>, onOpen: (Long) -> Unit) {
                     modifier = Modifier.fillMaxWidth().clickable {
                         haptics.tick()
                         if (who != null) onOpen(who.id) else nav(drafts.put(offer.card))
-                    }.padding(horizontal = 16.dp, vertical = 8.dp)
+                    }.padding(horizontal = 14.dp, vertical = 8.dp)
                 ) {
                     com.yaz.contacts.ui.component.ContactAvatar(title, who?.photo, 36.dp, look = who?.look?.forAvatar())
                     androidx.compose.foundation.layout.Column(Modifier.weight(1f).padding(start = 12.dp)) {
@@ -683,7 +689,7 @@ internal fun BirthdayCardShown(birthdays: List<Triple<Contact, Long, Int?>>, onO
         modifier = Modifier.widthIn(max = LineWidth).fillMaxWidth()
     ) {
         androidx.compose.foundation.layout.Column(Modifier.padding(vertical = 6.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 14.dp, top = 8.dp, bottom = 4.dp)) {
                 androidx.compose.material3.Icon(AppIcons.Cake, null, tint = MaterialTheme.colorScheme.primary)
                 Text("Birthdays", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 10.dp))
             }
@@ -691,7 +697,7 @@ internal fun BirthdayCardShown(birthdays: List<Triple<Contact, Long, Int?>>, onO
                 val haptics = rememberHaptics()
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth().clickable { haptics.tick(); onOpen(c.id) }.padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 6.dp)
+                    modifier = Modifier.fillMaxWidth().clickable { haptics.tick(); onOpen(c.id) }.padding(start = 14.dp, end = 8.dp, top = 6.dp, bottom = 6.dp)
                 ) {
                     com.yaz.contacts.ui.component.ContactAvatar(c.name, c.photo, 36.dp, look = c.look?.forAvatar())
                     androidx.compose.foundation.layout.Column(Modifier.weight(1f).padding(start = 12.dp)) {
@@ -749,6 +755,7 @@ private fun PrivateList(people: List<com.yaz.contacts.data.contacts.PrivateBook.
         )
         return
     }
+    val motion = MaterialTheme.motionScheme
     androidx.compose.foundation.lazy.LazyColumn(
         state = state,
         contentPadding = androidx.compose.foundation.layout.PaddingValues(start = PageGutter, end = PageGutter, top = padding.calculateTopPadding() + 8.dp, bottom = padding.calculateBottomPadding() + 96.dp),
@@ -765,7 +772,7 @@ private fun PrivateList(people: List<com.yaz.contacts.data.contacts.PrivateBook.
                 starred = false,
                 onOpen = { onOpen(p.id) },
                 look = p.details.look,
-                modifier = Modifier.animateItem()
+                modifier = Modifier.animateItem(fadeInSpec = motion.defaultEffectsSpec(), placementSpec = motion.defaultSpatialSpec(), fadeOutSpec = motion.fastEffectsSpec())
             )
         }
     }

@@ -59,13 +59,14 @@ fun KeepInTouch(people: List<Contact>, onOpen: (Long) -> Unit) {
     // A card on the page: Material 3's extra large corner, 28 dp (ShapeDefaults,
     // https://developer.android.com/reference/kotlin/androidx/compose/material3/ShapeDefaults).
     ZoneSurface(shape = ShapeDefaults.ExtraLarge, modifier = Modifier.widthIn(max = LineWidth).fillMaxWidth()) {
+        // Its heading and rows on the line of a person's row (PersonLine's 14 dp).
         Column(Modifier.padding(vertical = 6.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 14.dp, top = 8.dp, bottom = 4.dp)) {
                 Icon(AppIcons.History, null, tint = MaterialTheme.colorScheme.primary)
                 Text("Keep in touch", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 10.dp))
             }
             due.forEach { (c, days) ->
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { haptics.tick(); onOpen(c.id) }.padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 6.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { haptics.tick(); onOpen(c.id) }.padding(start = 14.dp, end = 8.dp, top = 6.dp, bottom = 6.dp)) {
                     ContactAvatar(c.name, c.photo, 36.dp, look = c.look?.forAvatar())
                     Column(Modifier.weight(1f).padding(start = 12.dp)) {
                         com.yaz.contacts.feature.common.WrappedName(c.name, MaterialTheme.typography.titleMedium)
@@ -94,12 +95,12 @@ fun TalkedOften(people: List<Contact>, onSave: (String) -> Unit) {
     if (shown.isEmpty()) return
     ZoneSurface(shape = ShapeDefaults.ExtraLarge, modifier = Modifier.widthIn(max = LineWidth).fillMaxWidth()) {
         Column(Modifier.padding(vertical = 6.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 14.dp, top = 8.dp, bottom = 4.dp)) {
                 Icon(AppIcons.PersonAdd, null, tint = MaterialTheme.colorScheme.primary)
                 Text("You talk with them often", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 10.dp))
             }
             shown.forEach { (number, count) ->
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 4.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(start = 14.dp, end = 8.dp, top = 4.dp, bottom = 4.dp)) {
                     Column(Modifier.weight(1f)) {
                         Text(Numbers.format(context, number), style = MaterialTheme.typography.titleMedium)
                         Text("$count calls and messages lately", style = MaterialTheme.typography.bodySmall)

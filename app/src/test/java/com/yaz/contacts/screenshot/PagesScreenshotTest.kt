@@ -73,27 +73,28 @@ class PagesScreenshotTest : ScreenshotBase() {
     @Test
     fun editEdge() = captureEdge("edit", body = edit)
 
+    // The poster, the scans and Drop take the whole window: ContactsApp puts no readable column around these routes.
     @Test
-    fun poster() = capture("poster", held = true, body = poster)
+    fun poster() = capture("poster", held = true, readable = false, body = poster)
 
     @Test
-    fun posterEdge() = captureEdge("poster", held = true, body = poster)
+    fun posterEdge() = captureEdge("poster", held = true, readable = false, body = poster)
 
     @Test
-    fun scan() = capture("scan", held = true, body = scan)
+    fun scan() = capture("scan", held = true, readable = false, body = scan)
 
     @Test
-    fun scanEdge() = captureEdge("scan", held = true, body = scan)
+    fun scanEdge() = captureEdge("scan", held = true, readable = false, body = scan)
 
     @Test
-    fun cardScan() = capture("card_scan", held = true, body = card)
+    fun cardScan() = capture("card_scan", held = true, readable = false, body = card)
 
     @Test
-    fun cardScanEdge() = captureEdge("card_scan", held = true, body = card)
+    fun cardScanEdge() = captureEdge("card_scan", held = true, readable = false, body = card)
 
     @Test
-    fun drop() = capture("drop", held = true, body = drop)
+    fun drop() = capture("drop", held = true, readable = false, body = drop)
 
     @Test
-    fun dropEdge() = captureEdge("drop", held = true, body = drop)
+    fun dropEdge() = captureEdge("drop", held = true, readable = false, body = drop)
 }

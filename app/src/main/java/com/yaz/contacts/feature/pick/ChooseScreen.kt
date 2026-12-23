@@ -162,7 +162,7 @@ fun ChooseScreen(
                     "Someone already saved",
                     style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.widthIn(max = LineWidth).fillMaxWidth().padding(start = 8.dp, top = 18.dp, bottom = 2.dp)
+                    modifier = Modifier.widthIn(max = LineWidth).fillMaxWidth().padding(start = 14.dp, top = 18.dp, bottom = 2.dp)
                 )
             }
             when {

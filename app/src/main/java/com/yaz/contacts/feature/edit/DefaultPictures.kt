@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -66,8 +67,9 @@ fun PictureChoice(onPhotos: () -> Unit, onPicked: (Bitmap) -> Unit, onDismiss: (
             var tab by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableIntStateOf(0) }
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 QuietButton(onClick = { haptics.tick(); onPhotos() }, modifier = Modifier.fillMaxWidth()) {
-                    Icon(AppIcons.Photo, null)
-                    Text("From your photos", modifier = Modifier.padding(start = 8.dp))
+                    // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/Button.kt#ButtonDefaults
+                    Icon(AppIcons.Photo, null, modifier = Modifier.size(ButtonDefaults.IconSize))
+                    Text("From your photos", modifier = Modifier.padding(start = ButtonDefaults.IconSpacing))
                 }
                 com.yaz.contacts.feature.common.EvenRows(minSlot = 88.dp) {
                     groups.forEachIndexed { i, (title, _) ->

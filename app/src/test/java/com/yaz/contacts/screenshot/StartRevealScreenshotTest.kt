@@ -92,7 +92,7 @@ class StartRevealScreenshotTest : ScreenshotBase() {
         compose.mainClock.autoAdvance = false
         compose.activity.setContent {
             CompositionLocalProvider(LocalInspectionMode provides true) {
-                AppTheme(darkTheme = night, dynamicColor = false) {
+                AppTheme(darkTheme = night) {
                     val look = rememberGlassLook(MaterialTheme.colorScheme, true, quiet = true)
                     CompositionLocalProvider(
                         LocalGlass provides look,

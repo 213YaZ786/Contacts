@@ -16,18 +16,21 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsBottomHeight
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ShapeDefaults
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -47,9 +50,12 @@ import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
@@ -58,6 +64,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.yaz.contacts.core.contacts.Details
 import com.yaz.contacts.core.contacts.Look
@@ -65,6 +72,7 @@ import com.yaz.contacts.core.contacts.POSTER_STYLES
 import com.yaz.contacts.core.security.SafeImages
 import com.yaz.contacts.data.contacts.ContactStore
 import com.yaz.contacts.data.contacts.ContactWriter
+import com.yaz.contacts.feature.common.ContentOverChoices
 import com.yaz.contacts.feature.common.EvenRows
 import com.yaz.contacts.feature.common.PageButtons
 import com.yaz.contacts.feature.common.PageButtonsRoom
@@ -72,6 +80,7 @@ import com.yaz.contacts.ui.component.BoldButton
 import com.yaz.contacts.ui.component.FloatingFrame
 import com.yaz.contacts.ui.component.FloatingTop
 import com.yaz.contacts.ui.component.LoadingMark
+import com.yaz.contacts.ui.component.WholeText
 import com.yaz.contacts.ui.component.ZoneSurface
 import com.yaz.contacts.ui.component.rememberHaptics
 import com.yaz.contacts.ui.component.PageGutter
@@ -154,6 +163,7 @@ fun PosterScreen(
         }
         BoxWithConstraints(Modifier.fillMaxSize()) {
         val room = maxHeight
+        // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/foundation/foundation/src/commonMain/kotlin/androidx/compose/foundation/Scroll.kt#verticalScroll
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -171,10 +181,13 @@ fun PosterScreen(
                 val long = maxOf(bounds.width(), bounds.height()).toFloat()
                 if (short > 0f && long > 0f) short / long else 9f / 19.5f
             }
-            // Cancel and Save float at the bottom: the poster leaves them their room too.
-            val height = (room - padding.calculateTopPadding() - CONTROLS - buttonsRoom.value).coerceAtLeast(240.dp)
-            val width = minOf(height * ratio, 360.dp)
-            Poster(d.display, photo, look, Modifier.width(width).aspectRatio(ratio)) { look = it }
+            // The 14 dp above the poster are not its own; the choices hold the gap under it and Cancel and Save's room.
+            ContentOverChoices(room = room - padding.calculateTopPadding() - 14.dp, floor = 240.dp, choices = {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+                modifier = Modifier.fillMaxWidth().padding(top = 14.dp)
+            ) {
             // The name's styles, each shown in its own letters.
             EvenRows(minSlot = 56.dp, gap = 8.dp, modifier = Modifier.widthIn(max = 520.dp)) {
                 POSTER_STYLES.forEach { style ->
@@ -188,33 +201,39 @@ fun PosterScreen(
                     }
                 }
             }
-            EvenRows(minSlot = 32.dp, gap = 8.dp, modifier = Modifier.widthIn(max = 400.dp)) {
+            // Each colour a 48 dp target, its disc in the middle; the chosen one marked in a colour that reads on it.
+            EvenRows(minSlot = 48.dp, gap = 4.dp, modifier = Modifier.widthIn(max = 400.dp)) {
                 val accent = MaterialTheme.colorScheme.primary
                 PERSON_COLOURS.forEach { c ->
                     val colour = if (c == 0) accent else Color(c)
                     val chosen = c == look.color
                     Box(
-                        Modifier.aspectRatio(1f).clip(CircleShape).background(colour)
-                            .clickable {
+                        Modifier.clip(CircleShape)
+                            .clickable(role = Role.Button) {
                                 haptics.tick()
                                 look = look.copy(color = c)
                             }
-                            .semantics { contentDescription = if (c == 0) "Wallpaper colour" else "Colour" },
+                            .semantics { contentDescription = if (c == 0) "Wallpaper colour" else "Colour" }
+                            // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/InteractiveComponentSize.kt#minimumInteractiveComponentSize
+                            .minimumInteractiveComponentSize(),
                         contentAlignment = Alignment.Center
                     ) {
-                        if (chosen) Box(Modifier.size(12.dp).clip(CircleShape).background(Color.White))
+                        Box(Modifier.size(40.dp).clip(CircleShape).background(colour), contentAlignment = Alignment.Center) {
+                            if (chosen) Box(Modifier.size(12.dp).clip(CircleShape).background(Color(contrast(colour.toArgb()))))
+                        }
                     }
                 }
             }
             Spacer(Modifier.height(16.dp + buttonsRoom.value))
             Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
+            }
+            }) {
+                Poster(d.display, photo, look, Modifier.widthIn(max = 360.dp).aspectRatio(ratio, matchHeightConstraintsFirst = true)) { look = it }
+            }
         }
         }
     }
 }
-
-/** What the styles, the colours and the hint take under the poster. */
-private val CONTROLS = 270.dp
 
 /** The poster as Dialer draws it full screen: photo framed, dark fade, name on top. */
 @Composable
@@ -268,31 +287,44 @@ fun Poster(name: String, photo: ImageBitmap?, look: Look, modifier: Modifier, on
                 drawRect(Brush.verticalGradient(0.35f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.55f)))
                 drawRect(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.25f), 0.25f to Color.Transparent))
             }
-        } else {
-            // No photo: their monogram, large, on their colour.
-            val letters = look.letters.ifBlank { name.split(' ').filter { it.isNotBlank() }.take(2).joinToString("") { it.first().uppercase() } }
-            Text(
-                look.emoji.ifBlank { letters },
-                style = TextStyle(fontSize = 96.sp, fontWeight = FontWeight.Light, color = Color.White.copy(alpha = 0.92f)),
-                modifier = Modifier.align(Alignment.Center)
-            )
         }
-        // The name as large as fits: its longest word never cut, at most 34.
-        BoxWithConstraints(Modifier.fillMaxWidth().align(Alignment.TopCenter).padding(top = 48.dp, start = 16.dp, end = 16.dp)) {
-            val shown = if (look.posterStyle == "bold") name.uppercase() else name
-            val longest = shown.split(' ').maxOfOrNull { it.length }?.coerceAtLeast(4) ?: 4
-            val widthFactor = if (look.posterStyle == "bold") 0.72f else 0.6f
-            val size = minOf(34f, maxWidth.value / (longest * widthFactor * (if (look.posterStyle == "bold") 1.15f else 1f)))
-            Text(
-                shown,
-                style = nameStyle(look.posterStyle, size).copy(color = Color.White, shadow = Shadow(Color.Black.copy(alpha = 0.35f), Offset(0f, 2f), 12f)),
-                textAlign = TextAlign.Center,
-                maxLines = 3,
-                modifier = Modifier.fillMaxWidth()
-            )
+        // The name on top; with no photo, their monogram under it, in the middle of the poster until a long name
+        // reaches it, then lower and smaller, never across it: the name is measured first and never cut.
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val density = LocalDensity.current
+            val above = (maxHeight - with(density) { (MonogramSize * MonogramLine).toDp() }) / 2
+            // The kit's WholeText fits widths only, so on a short poster the name starts smaller: a twelfth of the
+            // height as drawn, whatever the text size, room for many words.
+            val most = with(density) { (maxHeight / 12).toSp() }.value.coerceIn(14f, 34f)
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                // The name whole, at most 34 sp, never under 14 sp, on the lines it needs.
+                WholeText(
+                    if (look.posterStyle == "bold") name.uppercase() else name,
+                    style = nameStyle(look.posterStyle, most).copy(shadow = Shadow(Color.Black.copy(alpha = 0.35f), Offset(0f, 2f), 12f)),
+                    color = Color.White,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = above).padding(top = 48.dp, start = 16.dp, end = 16.dp)
+                )
+                if (photo == null) {
+                    // No photo: their monogram, large, on their colour, as large as what the name leaves lets it be.
+                    // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/foundation/foundation/src/commonMain/kotlin/androidx/compose/foundation/text/BasicText.kt#BasicText
+                    // not ported: BasicText (called as it is)
+                    val letters = look.letters.ifBlank { name.split(' ').filter { it.isNotBlank() }.take(2).joinToString("") { it.first().uppercase() } }
+                    BasicText(
+                        look.emoji.ifBlank { letters },
+                        style = TextStyle(lineHeight = MonogramLine.em, fontWeight = FontWeight.Light, color = Color.White.copy(alpha = 0.92f)),
+                        autoSize = TextAutoSize.StepBased(maxFontSize = MonogramSize),
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                }
+            }
         }
     }
 }
+
+/** A poster's monogram, and the height of its line in that size. */
+private val MonogramSize = 96.sp
+private const val MonogramLine = 1.17f
 
 /** The name's look for a poster style, at [size]. */
 fun nameStyle(style: String, size: Float): TextStyle = when (style) {

@@ -50,7 +50,7 @@ const val FIXED_NOW = 1_796_299_200_000L
  * The frame around the screen is MainActivity's AppSurface (AppTheme, the quiet glass look, the ground), which reads
  * the settings store and the activity's bars, so it is rebuilt here from the same calls.
  * not ported: captureMultiTheme and generateDescription (Now in Android's dynamic colour and Android theme pairs;
- * Contacts draws its own scheme only), DefaultTestDevices' foldable (none of the suite's variants), and
+ * Contacts draws the dynamic scheme only, as AppSurface), DefaultTestDevices' foldable (none of the suite's variants), and
  * captureForDevice's checkRoboAccessibility (the roborazzi-accessibility-check library is in no sister's build nor in
  * the shared catalogue, so the checks wait for the catalogue to carry it).
  */
@@ -108,17 +108,18 @@ abstract class ScreenshotBase {
         recordOptions = RoborazziOptions.RecordOptions(resizeScale = 0.5)
     )
 
-    // The frame of every picture: AppSurface's theme, look and ground, then the readable column every route has.
+    // The frame of every picture: AppSurface's theme (the wallpaper's colours, its default), look and ground, then the
+    // readable column where ContactsApp's route has it ([readable] false for the poster, Drop and the two scans).
     // [plain] is Settings' "Glass effects" off, as AppSurface passes settings.glass to rememberGlassLook.
     @Composable
-    private fun Frame(night: Boolean, plain: Boolean, picture: Int, body: @Composable () -> Unit) {
+    private fun Frame(night: Boolean, plain: Boolean, picture: Int, readable: Boolean, body: @Composable () -> Unit) {
         CompositionLocalProvider(LocalInspectionMode provides true) {
-            AppTheme(darkTheme = night, dynamicColor = false) {
+            AppTheme(darkTheme = night) {
                 val look = rememberGlassLook(MaterialTheme.colorScheme, !plain, quiet = true)
                 CompositionLocalProvider(LocalGlass provides look, LocalContentColor provides MaterialTheme.colorScheme.onBackground) {
                     key(picture) {
                         Box(Modifier.fillMaxSize().glassGround(look, MaterialTheme.colorScheme.background)) {
-                            ReadableScroll { body() }
+                            if (readable) ReadableScroll { body() } else body()
                         }
                     }
                 }
@@ -138,6 +139,7 @@ abstract class ScreenshotBase {
         window: Boolean = false,
         plain: Boolean = false,
         held: Boolean = false,
+        readable: Boolean = true,
         body: @Composable () -> Unit
     ) {
         (if (plain) devices.take(1) else devices).forEach { (device, qualifiers) ->
@@ -147,7 +149,7 @@ abstract class ScreenshotBase {
                 // picture gives each its own, so a tap in one does not decide the next.
                 val picture = pictures++
                 compose.mainClock.autoAdvance = !held
-                compose.activity.setContent { Frame(night, plain, picture, body) }
+                compose.activity.setContent { Frame(night, plain, picture, readable, body) }
                 settle(held)
                 interact()
                 settle(held)
@@ -169,6 +171,7 @@ abstract class ScreenshotBase {
         interact: () -> Unit = {},
         window: Boolean = false,
         held: Boolean = false,
+        readable: Boolean = true,
         body: @Composable () -> Unit
     ) {
         val savedQualifiers = RuntimeEnvironment.getQualifiers()
@@ -182,7 +185,7 @@ abstract class ScreenshotBase {
                 RuntimeEnvironment.setFontScale(fontScale)
                 val picture = pictures++
                 compose.mainClock.autoAdvance = !held
-                compose.activity.setContent { Frame(night = false, plain = false, picture = picture, body = body) }
+                compose.activity.setContent { Frame(night = false, plain = false, picture = picture, readable = readable, body = body) }
                 settle(held)
                 interact()
                 settle(held)
@@ -213,7 +216,7 @@ abstract class ScreenshotBase {
             listOf(false, true).forEach { night ->
                 val picture = pictures++
                 compose.mainClock.autoAdvance = true
-                compose.activity.setContent { Frame(night = night, plain = false, picture = picture, body = body) }
+                compose.activity.setContent { Frame(night = night, plain = false, picture = picture, readable = true, body = body) }
                 settle(false)
                 interact()
                 settle(false)

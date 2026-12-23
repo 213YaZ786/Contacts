@@ -1,6 +1,5 @@
 package com.yaz.contacts.feature.main
 
-import androidx.compose.foundation.background
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.remember
 import androidx.compose.foundation.layout.Box
@@ -11,9 +10,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.yaz.contacts.feature.pick.edgeToEdgeBottom
 import com.yaz.contacts.ui.component.FloatingAction
@@ -71,7 +72,9 @@ private fun TitleChoice(title: String, onClick: () -> Unit) {
     com.yaz.contacts.ui.component.FloatingPane(shape = androidx.compose.foundation.shape.CircleShape, onClick = { haptics.tick(); onClick() }) {
         androidx.compose.foundation.layout.Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(start = 18.dp, end = 12.dp, top = 10.dp, bottom = 10.dp)
+            // At least Material's 48 dp target, its words in the middle.
+            // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/InteractiveComponentSize.kt#minimumInteractiveComponentSize
+            modifier = Modifier.minimumInteractiveComponentSize().padding(start = 18.dp, end = 12.dp, top = 10.dp, bottom = 10.dp)
         ) {
             // On the lines it needs, never cut, a word too wide shrinking last as the kit's title does (WholeText), the
             // chevron kept at its end; weight(fill = false) is how Row shares the width with a trailing icon.
@@ -101,13 +104,7 @@ private fun TidyButton(waiting: Boolean, onClick: () -> Unit) {
     }
     Box(Modifier.graphicsLayer { rotationZ = shake.value }) {
         FloatingAction(AppIcons.Merge, if (waiting) "Tidy up, something to look at" else "Tidy up", onClick)
-        if (waiting) Box(
-            Modifier
-                .align(Alignment.TopEnd)
-                .padding(top = 2.dp, end = 2.dp)
-                .size(14.dp)
-                // Material's badge colour, with no ring around it (no border effect, Suite U19).
-                .background(androidx.compose.material3.MaterialTheme.colorScheme.error, androidx.compose.foundation.shape.CircleShape)
-        )
+        // Material's small badge (6 dp, its error colour), with no ring around it (no border effect, Suite U19).
+        if (waiting) androidx.compose.material3.Badge(Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = 6.dp).testTag("tidy-dot"))
     }
 }

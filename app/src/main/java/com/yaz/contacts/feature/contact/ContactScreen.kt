@@ -1087,7 +1087,8 @@ fun InfoZone(title: String, content: @Composable ColumnScope.() -> Unit) {
         title,
         style = MaterialTheme.typography.titleSmall,
         color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(start = 12.dp, top = 14.dp, bottom = 6.dp)
+        // On the line of its rows' icons (InfoRow's 16 dp).
+        modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(start = 16.dp, top = 14.dp, bottom = 6.dp)
     )
     ZoneSurface(shape = ShapeDefaults.ExtraLarge, modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth()) {
         Column(Modifier.padding(vertical = 4.dp), content = content)

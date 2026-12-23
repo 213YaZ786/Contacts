@@ -23,13 +23,18 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsBottomHeight
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ShapeDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -62,6 +67,7 @@ import com.yaz.contacts.core.nfc.CardTagService
 import com.yaz.contacts.core.nfc.Sharing
 import com.yaz.contacts.core.vcard.VCard
 import com.yaz.contacts.feature.common.ActionTile
+import com.yaz.contacts.feature.common.ContentOverChoices
 import com.yaz.contacts.feature.common.EvenRows
 import com.yaz.contacts.feature.contact.Poster
 import com.yaz.contacts.ui.component.EmptyZone
@@ -141,8 +147,10 @@ fun TapScreen(give: Boolean, own: Boolean = true, me: Details?, mePhoto: ImageBi
         onDispose { stop() }
     }
 
+    val pageScroll = rememberScrollState()
     FloatingFrame(
         bottom = 24.dp,
+        scroll = pageScroll,
         // The title bare and pinned, no back arrow: the system back leaves, through the BackHandler above that puts NFC
         // back off first (Frontr's point 55).
         // https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/search/SearchScreen.kt#SearchScreen
@@ -280,32 +288,43 @@ fun TapScreen(give: Boolean, own: Boolean = true, me: Details?, mePhoto: ImageBi
 
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val room = maxHeight
+            // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/foundation/foundation/src/commonMain/kotlin/androidx/compose/foundation/Scroll.kt#verticalScroll
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(16.dp),
-                modifier = Modifier.fillMaxSize().padding(top = padding.calculateTopPadding(), start = PageGutter, end = PageGutter)
+                modifier = Modifier.fillMaxSize().verticalScroll(pageScroll).padding(start = PageGutter, end = PageGutter)
             ) {
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(padding.calculateTopPadding() + 8.dp))
                 val ratio = 9f / 19.5f
-                val height = (room - padding.calculateTopPadding() - 250.dp).coerceIn(220.dp, 560.dp)
-                Stage(
-                    me = me, mePhoto = mePhoto, receiving = receiving, touch = touch,
-                    modifier = Modifier.width(minOf(height * ratio, 300.dp)).aspectRatio(ratio)
-                )
-                Text(
-                    when {
-                        touch is Touch.Got -> "${(touch as Touch.Got).name.ifBlank { "Their card" }} is here"
-                        // An instruction of a few words, no sentence (ui-rules 1).
-                        touch is Touch.Sent -> if (own) "Your card is sent" else "${me?.display?.ifBlank { null } ?: "The card"} is sent"
-                        else -> "Hold phones top to top"
-                    },
-                    style = MaterialTheme.typography.titleMedium,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.widthIn(max = 420.dp)
-                )
-                EvenRows(minSlot = 120.dp, modifier = Modifier.widthIn(max = 420.dp)) {
-                    if (give) ActionTile(AppIcons.Share, if (own) "Give mine" else "Give card", accent = !receiving) { receiving = false; touch = Touch.Waiting }
-                    ActionTile(AppIcons.Download, "Get theirs", accent = receiving) { receiving = true; touch = Touch.Waiting }
+                // The 8 dp at the top and the 16 dp above the poster are not its own; the choices hold the gap under it.
+                ContentOverChoices(room = room - padding.calculateTopPadding() - 24.dp, floor = 220.dp, ceiling = 560.dp, choices = {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                    modifier = Modifier.fillMaxWidth().padding(top = 16.dp)
+                ) {
+                    Text(
+                        when {
+                            touch is Touch.Got -> "${(touch as Touch.Got).name.ifBlank { "Their card" }} is here"
+                            // An instruction of a few words, no sentence (ui-rules 1).
+                            touch is Touch.Sent -> if (own) "Your card is sent" else "${me?.display?.ifBlank { null } ?: "The card"} is sent"
+                            else -> "Hold phones top to top"
+                        },
+                        style = MaterialTheme.typography.titleMedium,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.widthIn(max = 420.dp)
+                    )
+                    EvenRows(minSlot = 120.dp, modifier = Modifier.widthIn(max = 420.dp)) {
+                        if (give) ActionTile(AppIcons.Share, if (own) "Give mine" else "Give card", accent = !receiving) { receiving = false; touch = Touch.Waiting }
+                        ActionTile(AppIcons.Download, "Get theirs", accent = receiving) { receiving = true; touch = Touch.Waiting }
+                    }
+                    Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
+                }
+                }) {
+                    Stage(
+                        me = me, mePhoto = mePhoto, receiving = receiving, touch = touch,
+                        modifier = Modifier.widthIn(max = 300.dp).aspectRatio(ratio, matchHeightConstraintsFirst = true)
+                    )
                 }
             }
         }
@@ -465,7 +484,9 @@ internal fun NfcSwitchStep(turnOn: Boolean, done: Boolean, title: String, action
     val tick = remember { Animatable(0f) }
     val tickSpec = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
     LaunchedEffect(done) { if (done) tick.animateTo(1f, tickSpec) else tick.snapTo(0f) }
-    Column(modifier.padding(horizontal = PageGutter), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+    // Centred while it fits; in a short window it scrolls, its buttons within reach.
+    // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/foundation/foundation/src/commonMain/kotlin/androidx/compose/foundation/Scroll.kt#verticalScroll
+    Column(modifier.verticalScroll(rememberScrollState()).padding(horizontal = PageGutter), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         Box(Modifier.width(200.dp).aspectRatio(1.6f), contentAlignment = Alignment.Center) {
             Canvas(Modifier.fillMaxSize()) {
                 val w = size.width * 0.62f

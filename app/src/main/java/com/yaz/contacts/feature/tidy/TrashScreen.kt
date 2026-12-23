@@ -7,9 +7,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -97,6 +99,9 @@ fun TrashScreen(
             EmptyZone(title = "The trash is empty", message = "", icon = AppIcons.DeleteOutline, modifier = Modifier.fillMaxSize().padding(padding))
             return@FloatingFrame
         }
+        // Lines move and fade on the theme's springs, as every animation here.
+        // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/MaterialTheme.kt#motionScheme
+        val motion = MaterialTheme.motionScheme
         LazyColumn(
             state = listState,
             contentPadding = PaddingValues(start = PageGutter, end = PageGutter, top = padding.calculateTopPadding() + 4.dp, bottom = padding.calculateBottomPadding()),
@@ -105,7 +110,7 @@ fun TrashScreen(
             modifier = Modifier.fillMaxSize()
         ) {
             items(entries, key = { it.id }) { e ->
-                Box(Modifier.animateItem()) {
+                Box(Modifier.animateItem(fadeInSpec = motion.defaultEffectsSpec(), placementSpec = motion.defaultSpatialSpec(), fadeOutSpec = motion.fastEffectsSpec())) {
                     PersonLine(
                         name = e.name.ifBlank { "No name" },
                         photo = null,
@@ -135,8 +140,9 @@ fun TrashScreen(
             }
             item(key = "empty") {
                 BoldButton(onClick = { emptying = true }, modifier = Modifier.padding(top = 16.dp)) {
-                    Icon(AppIcons.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error)
-                    Spacer(Modifier.width(8.dp))
+                    // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/Button.kt#ButtonDefaults
+                    Icon(AppIcons.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(ButtonDefaults.IconSize))
+                    Spacer(Modifier.width(ButtonDefaults.IconSpacing))
                     Text("Empty the trash", color = MaterialTheme.colorScheme.error)
                 }
             }
