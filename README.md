@@ -53,6 +53,14 @@ casting.
 Works best with [Dialer](https://github.com/213YaZ786/Dialer) and
 [SMS](https://github.com/213YaZ786/SMS), and with any phone and messaging app.
 
+## Check the file
+
+Each release gives the file's SHA-512 and SHA-256 and the SHA-256 of the certificate that signed it.
+
+- The file: `sha512sum Contacts-<version>.apk` must give the release's line.
+- The certificate: `apksigner verify --print-certs Contacts-<version>.apk` must give `f006b86dadc9be1c68deab3f53500dc04f7cb03a69d5bbd79daa0cad8160431b`.
+- Where it was built: `gh attestation verify Contacts-<version>.apk -R 213YaZ786/Contacts`.
+
 ## Licence
 
 MIT. Phone numbers: libphonenumber (Apache 2.0). QR codes: ZXing
