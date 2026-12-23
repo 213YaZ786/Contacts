@@ -1,5 +1,6 @@
 Default profile pictures from the Chromium project
 (ui/chromeos/resources/default_200_percent/default_user_images).
+Changed here: the eyes of five pictures are painted out.
 
 Copyright 2015 The Chromium Authors. All rights reserved.
 
