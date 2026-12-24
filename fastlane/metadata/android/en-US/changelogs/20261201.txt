@@ -1,15 +1,17 @@
 New
-Encrypted and video call with people who have SMS's chat.
-Calls and Block on a private person's page.
-Clear glass cards, in the phone's colours.
+Left-handed setting.
+Encrypted and video call with SMS chat contacts.
+Calls and Block on private pages.
+Clear glass cards.
 
 Fixes
-The Note field stays above the keyboard.
-The form keeps what is typed when the phone turns or locks.
+Note field stays above the keyboard.
+Form kept when the phone turns or locks.
+For you and a person's page no longer jump.
+Light poster colours stay readable.
 Read only contacts can be added to.
-Import goes on after leaving the page.
-Nothing moves under the finger.
-No eyes in the ready pictures.
+Import goes on after leaving.
+No eyes in ready pictures.
 
 Security
 Delete for good and Separate ask first.
