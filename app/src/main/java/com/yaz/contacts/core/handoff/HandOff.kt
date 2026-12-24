@@ -69,7 +69,7 @@ object HandOffs {
                     // A card is read only from what the asking app shares, never
                     // a path on the phone nor this app's own files.
                     type?.startsWith("text/") == true || isCard(intent.type) ->
-                        data.takeIf { it.scheme == "content" && it.authority?.startsWith(OWN) != true }?.let { Import(it) }
+                        data.takeIf { it.scheme == "content" && !belongsToCurrentApplication(it) }?.let { Import(it) }
                     isContacts(data) -> HandOff.Show(data)
                     else -> null
                 }
@@ -81,7 +81,7 @@ object HandOffs {
             // A picture is read only from what the asking app shares, never a path on the phone, this app's own files or
             // another user's store.
             Intent.ACTION_ATTACH_DATA -> intent.data
-                ?.takeIf { it.scheme == "content" && it.userInfo == null && it.authority?.startsWith(OWN) == false }
+                ?.takeIf { it.scheme == "content" && it.userInfo == null && !belongsToCurrentApplication(it) }
                 ?.let { HandOff.AttachPhoto(it) }
             android.nfc.NfcAdapter.ACTION_NDEF_DISCOVERED -> nfcCard(intent)?.let { HandOff.ImportText(it) }
             SHOW_OR_CREATE -> {
@@ -113,6 +113,16 @@ object HandOffs {
      * would have this app read it in its name.
      */
     private fun isContacts(uri: Uri) = uri.scheme == "content" && uri.authority in setOf(ContactsContract.AUTHORITY, "contacts")
+
+    /**
+     * Whether the URI targets this app, by its authority's name (no Context here), the user Android drops before it opens
+     * the provider left out. No authority is refused as ours.
+     * https://developer.android.com/privacy-and-security/risks/content-resolver#belongsToCurrentApplication
+     */
+    private fun belongsToCurrentApplication(uri: Uri): Boolean {
+        val authority: String = uri.authority.orEmpty().substringAfterLast('@')
+        return authority.isEmpty() || authority == OWN || authority.startsWith("$OWN.")
+    }
 
     private const val OWN = "com.yaz.contacts"
 
