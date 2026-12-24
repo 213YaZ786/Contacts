@@ -47,6 +47,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.selection.selectable
@@ -79,7 +80,9 @@ import com.yaz.contacts.feature.common.PageButtonsRoom
 import com.yaz.contacts.ui.component.BoldButton
 import com.yaz.contacts.ui.component.FloatingFrame
 import com.yaz.contacts.ui.component.FloatingTop
+import com.yaz.contacts.ui.component.LABEL_CONTRAST
 import com.yaz.contacts.ui.component.LoadingMark
+import com.yaz.contacts.ui.component.calculateContrast
 import com.yaz.contacts.ui.component.WholeText
 import com.yaz.contacts.ui.component.ZoneSurface
 import com.yaz.contacts.ui.component.rememberHaptics
@@ -246,6 +249,11 @@ fun Poster(name: String, photo: ImageBitmap?, look: Look, modifier: Modifier, on
     // With no colour chosen, Material's fixed dark shade of the primary, the same day and night: the words are white,
     // and the night's primary is a light tone they cannot be read on.
     val tone = if (look.color != 0) Color(look.color) else MaterialTheme.colorScheme.onPrimaryFixedVariant
+    // A light chosen colour is deepened under a black scrim, only as far as the white words need. Read where the ground
+    // is at its lightest: the gradient's middle, its colour at 0.95 over a white page. A photo covers ground and scrim.
+    val testAlpha = remember(tone) {
+        calculateMinimumAlpha(Color.Black, tone.copy(alpha = 0.95f).compositeOver(Color.White), Color.White, LABEL_CONTRAST)
+    }
     // The gesture reads the framing as it is now, not as it was when the finger came down.
     val current by androidx.compose.runtime.rememberUpdatedState(look)
     val frame by androidx.compose.runtime.rememberUpdatedState(onFrame)
@@ -257,6 +265,7 @@ fun Poster(name: String, photo: ImageBitmap?, look: Look, modifier: Modifier, on
             }
             .clip(ShapeDefaults.ExtraLarge)
             .background(Brush.radialGradient(listOf(tone.copy(alpha = 0.95f), darker(tone)), radius = 900f))
+            .background(Color.Black.copy(alpha = testAlpha / 255f))
     ) {
         if (photo != null) {
             Canvas(
@@ -324,6 +333,42 @@ fun Poster(name: String, photo: ImageBitmap?, look: Look, modifier: Modifier, on
             }
         }
     }
+}
+
+private const val MIN_ALPHA_SEARCH_MAX_ITERATIONS = 10
+private const val MIN_ALPHA_SEARCH_PRECISION = 1
+
+/**
+ * The least alpha, 0 to 255, of the scrim [foreground] over the opaque [background] at which [words] reach
+ * [minContrastRatio] on it: 0 when they already do, -1 when even the opaque scrim would not give it. ColorUtils' binary
+ * search (its calculateMinimumAlpha), step for step; the contrast is read of the words over the scrimmed ground.
+ * https://raw.githubusercontent.com/androidx/androidx/androidx-main/core/core/src/main/java/androidx/core/graphics/ColorUtils.java#L199-L237
+ * not ported: setAlphaComponent, compositeColors (platform: Compose's Color has copy and compositeOver)
+ */
+internal fun calculateMinimumAlpha(foreground: Color, background: Color, words: Color, minContrastRatio: Double): Int {
+    require(background.alpha >= 1f) { "background can not be translucent: #" + Integer.toHexString(background.toArgb()) }
+    // First lets check that a fully opaque foreground has sufficient contrast
+    var testForeground = foreground.copy(alpha = 1f)
+    var testRatio = calculateContrast(words, testForeground.compositeOver(background))
+    if (testRatio < minContrastRatio) {
+        // Fully opaque foreground does not have sufficient contrast, return error
+        return -1
+    }
+    // The ground as it is reads already: no scrim.
+    if (calculateContrast(words, background) >= minContrastRatio) return 0
+    // Binary search to find a value with the minimum value which provides sufficient contrast
+    var numIterations = 0
+    var minAlpha = 0
+    var maxAlpha = 255
+    while (numIterations <= MIN_ALPHA_SEARCH_MAX_ITERATIONS && (maxAlpha - minAlpha) > MIN_ALPHA_SEARCH_PRECISION) {
+        val testAlpha = (minAlpha + maxAlpha) / 2
+        testForeground = foreground.copy(alpha = testAlpha / 255f)
+        testRatio = calculateContrast(words, testForeground.compositeOver(background))
+        if (testRatio < minContrastRatio) minAlpha = testAlpha else maxAlpha = testAlpha
+        numIterations++
+    }
+    // Conservatively return the max of the range of possible alphas, which is known to pass.
+    return maxAlpha
 }
 
 /** A poster's monogram, and the height of its line in that size. */
