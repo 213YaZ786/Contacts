@@ -607,7 +607,7 @@ private fun SuggestionEditConfirmationDialog(openDialog: MutableState<Pair<Long,
     ZoneAlertDialog(
         onDismissRequest = { openDialog.value = null },
         title = { Text(text = "Edit $name?") },
-        text = { Text(text = "Their name, work and nickname stay. Another account's labels are left out") },
+        text = { Text(text = "Their name, work, nickname and pronouns stay. Another account's labels are left out") },
         confirmButton = {
             BoldButton(filled = true, onClick = {
                 openDialog.value = null

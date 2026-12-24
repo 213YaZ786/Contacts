@@ -275,7 +275,7 @@ class AlreadySavedTest : ScreenshotBase() {
         type("First name", "Ada")
         until { shows("Already saved") }
         tap("Ada Lovelace")
-        assertTrue(shows("Edit Ada Lovelace?") && shows("Their name, work and nickname stay. Another account's labels are left out"))
+        assertTrue(shows("Edit Ada Lovelace?") && shows("Their name, work, nickname and pronouns stay. Another account's labels are left out"))
         compose.onNode(hasText("Cancel") and hasAnyAncestor(isDialog())).performSemanticsAction(SemanticsActions.OnClick)
         linger()
         assertTrue("The dialog stayed", !shows("Edit Ada Lovelace?"))
