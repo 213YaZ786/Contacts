@@ -155,7 +155,8 @@ fun PrivateScreen(
                 own.forEach { ActionTile(it.icon, it.label) { it.onClick() } }
             }
             Spacer(Modifier.height(8.dp))
-            Fields(d)
+            // No yearly reminder: it would name a private person to the calendar app.
+            Fields(d, reminders = false)
             Spacer(Modifier.height(8.dp))
             InfoZone("More") {
                 PhoneNumberInteraction(d)

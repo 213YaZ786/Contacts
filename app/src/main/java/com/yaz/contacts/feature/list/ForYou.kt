@@ -68,7 +68,10 @@ fun ForYouPage(
     state: androidx.compose.foundation.lazy.LazyListState
 ) {
     val context = LocalContext.current
-    val birthdays = remember(people) { Contacts.birthdays(people, java.time.LocalDate.now()) }
+    // Today by the phone's clock (System.currentTimeMillis, which a test holds still).
+    val today = java.time.Instant.ofEpochMilli(System.currentTimeMillis()).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+    val birthdays = remember(people, today) { Contacts.birthdays(people, today) }
+    val anniversaries = remember(people, today) { Contacts.birthdays(people, today) { it.anniversary } }
     LazyColumn(
         state = state,
         modifier = Modifier.fillMaxSize(),
@@ -92,7 +95,7 @@ fun ForYouPage(
             val save = LocalSave.current
             TalkedOften(people, onSave = { number -> save.value?.invoke(number) })
         }
-        if (birthdays.isNotEmpty()) item(key = "bday") { BirthdayCardShown(birthdays, onOpen) }
+        if (birthdays.isNotEmpty() || anniversaries.isNotEmpty()) item(key = "bday") { BirthdayCardShown(birthdays, onOpen, anniversaries) }
         if (lately.isNotEmpty()) {
             item(key = "lately/title") { ListHeading("Talked with or added lately") }
             items(lately, key = { "l/${it.id}" }) { c ->

@@ -1,6 +1,7 @@
 package com.yaz.contacts.screenshot
 
 import android.provider.ContactsContract.CommonDataKinds.Email
+import android.provider.ContactsContract.CommonDataKinds.Event
 import android.provider.ContactsContract.CommonDataKinds.Phone
 import android.provider.ContactsContract.CommonDataKinds.StructuredPostal
 import com.yaz.contacts.core.contacts.Account
@@ -114,6 +115,23 @@ internal object People {
         name = Name(given = longWord.name),
         phones = listOf(Labelled(rowId = 131, kind = Phone.TYPE_MOBILE, value = "+4915112345678", primary = true))
     )
+
+    /** The Arabic page with dates: a birthday with its year, an anniversary without one, both months away from FIXED_NOW. */
+    val datedDetails = arabicDetails.copy(
+        events = listOf(
+            Labelled(rowId = 22, kind = Event.TYPE_BIRTHDAY, value = "1990-03-12"),
+            Labelled(rowId = 23, kind = Event.TYPE_ANNIVERSARY, value = "--06-05")
+        )
+    )
+
+    /** Everyone, one with a birthday in 3 days and one with an anniversary tomorrow, counted from FIXED_NOW. */
+    val dated = everyone.map {
+        when (it.id) {
+            4L -> it.copy(birthday = "--12-06")
+            6L -> it.copy(anniversary = "2016-12-04")
+            else -> it
+        }
+    }
 
     /** Two labels, the first with five people in it (the long name, the Arabic one and the long word among them), the second empty. */
     val labels = listOf(

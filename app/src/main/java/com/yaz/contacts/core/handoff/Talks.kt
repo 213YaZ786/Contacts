@@ -3,6 +3,7 @@ package com.yaz.contacts.core.handoff
 import android.content.Context
 import android.net.Uri
 import android.os.Bundle
+import android.text.format.DateUtils
 import com.yaz.contacts.core.dial.Sisters
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -16,26 +17,44 @@ import kotlinx.coroutines.withContext
 object Talks {
 
     /** Asked only where the provider is that app's own (Sisters). */
-    private const val DIALER = "com.yaz.dialer.people"
-    private const val SMS = "com.yaz.sms.people"
+    const val DIALER = "com.yaz.dialer.people"
+    const val SMS = "com.yaz.sms.people"
 
     /**
      * The last call or message with each of [numbers], 0 when none; at most
      * 500 asked at once. Null when neither Dialer nor SMS answered, so no
-     * one is shown as forgotten for want of an answer.
+     * one is shown as forgotten for want of an answer. [sides] asks one of
+     * them alone: Dialer for the calls, SMS for the messages.
      */
-    suspend fun last(context: Context, numbers: List<String>): LongArray? = withContext(Dispatchers.IO) {
+    suspend fun last(context: Context, numbers: List<String>, sides: List<String> = listOf(DIALER, SMS)): LongArray? = withContext(Dispatchers.IO) {
         val asked = numbers.take(500)
         val out = LongArray(asked.size)
         if (asked.isEmpty()) return@withContext out
         val extras = Bundle().apply { putStringArrayList("numbers", ArrayList(asked)) }
         var answered = false
-        for (side in listOf(DIALER, SMS)) {
-            val at =call(context, side, "last", extras)?.getLongArray("at") ?: continue
+        for (side in sides) {
+            val at = call(context, side, "last", extras)?.getLongArray("at") ?: continue
             answered = true
             for (i in out.indices) if (i < at.size && at[i] in (out[i] + 1)..System.currentTimeMillis()) out[i] = at[i]
         }
         if (answered) out else null
+    }
+
+    /**
+     * When a call or a message was, relative to now, as the model says a call's date in its log ("3 days ago",
+     * "yesterday", the day itself past a week). Said mid-sentence here, so the relative words of the week lose their
+     * capital; a date keeps it.
+     * https://raw.githubusercontent.com/LineageOS/android_packages_apps_Dialer/lineage-24.0/java/com/android/dialer/app/calllog/PhoneCallDetailsHelper.java#getCallDate
+     * not ported: the Calls.VOICEMAIL_TYPE branch and its getGranularDateTime (platform: the doors give times alone)
+     */
+    fun getCallDate(date: Long): String {
+        val relative = DateUtils.getRelativeTimeSpanString(
+            date,
+            System.currentTimeMillis(),
+            DateUtils.MINUTE_IN_MILLIS,
+            DateUtils.FORMAT_ABBREV_RELATIVE
+        ).toString()
+        return if (System.currentTimeMillis() - date < DateUtils.WEEK_IN_MILLIS) relative.replaceFirstChar { it.lowercase() } else relative
     }
 
     /** Numbers not saved that the user called or wrote often lately, most first. */

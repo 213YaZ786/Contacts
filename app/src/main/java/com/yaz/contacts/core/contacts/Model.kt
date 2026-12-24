@@ -31,6 +31,8 @@ data class Contact(
     val updated: Long = 0L,
     /** Birthday as Android keeps it, --MM-DD or YYYY-MM-DD, when there is one. */
     val birthday: String? = null,
+    /** Anniversary, kept the same way. */
+    val anniversary: String? = null,
     /** Their look, for the monogram in the list. */
     val look: Look? = null,
     /** Words found by the search beyond the name: notes, addresses, cities. */
@@ -219,11 +221,12 @@ object Contacts {
 
     /**
      * Birthdays within [days] of [today], soonest first, with the days to
-     * wait and the age reached when the year is known.
+     * wait and the age reached when the year is known. [event] gives another
+     * yearly date of a person in their place: their anniversary.
      */
-    fun birthdays(all: List<Contact>, today: java.time.LocalDate, days: Int = 7): List<Triple<Contact, Long, Int?>> =
+    fun birthdays(all: List<Contact>, today: java.time.LocalDate, days: Int = 7, event: (Contact) -> String? = { it.birthday }): List<Triple<Contact, Long, Int?>> =
         all.mapNotNull { c ->
-            val date = c.birthday?.let { Dates.parse(it) } ?: return@mapNotNull null
+            val date = event(c)?.let { Dates.parse(it) } ?: return@mapNotNull null
             val wait = date.daysUntil(today)
             if (wait > days) null else Triple(c, wait, date.ageNext(today))
         }.sortedWith(compareBy({ it.second }, { People.plain(it.first.name) }))

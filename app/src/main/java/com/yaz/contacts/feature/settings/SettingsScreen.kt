@@ -174,6 +174,11 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = koinViewMo
                 id = "lastFirst", name = "Last name first", title = "Last name first", icon = AppIcons.Person,
                 summary = "Martin, Joëlle",
                 checked = settings.lastNameFirst, onChange = viewModel::setLastNameFirst
+            ),
+            SettingsSwitchTile(
+                id = "lastTalks", name = "Last call and message", title = "Last call and message", icon = AppIcons.History,
+                summary = "On a person's page",
+                checked = settings.lastTalks, onChange = { on -> viewModel.store.update { it.copy(lastTalks = on) } }
             )
         ),
         PRIVACY to listOf(

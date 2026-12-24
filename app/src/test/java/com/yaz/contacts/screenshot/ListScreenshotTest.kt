@@ -52,6 +52,11 @@ class ListScreenshotTest : ScreenshotBase() {
     @Test
     fun forYou() = list("list_for_you", People.everyone, tab = "For you")
 
+    // The week's card with a birthday and an anniversary, taken as forYou above.
+    // https://github.com/213YaZ786/Contacts/blob/main/app/src/test/java/com/yaz/contacts/screenshot/ListScreenshotTest.kt#forYou
+    @Test
+    fun forYouDates() = list("list_for_you_dates", People.dated, tab = "For you")
+
     @Test
     fun favorites() = list("list_favorites", People.everyone, tab = "Favorites")
 

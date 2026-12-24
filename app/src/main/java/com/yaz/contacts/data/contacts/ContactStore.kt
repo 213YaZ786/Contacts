@@ -166,6 +166,7 @@ class ContactStore(private val context: Context, private val scope: CoroutineSco
         val nickname = HashMap<Long, String>()
         val groups = HashMap<Long, MutableSet<Long>>()
         val birthday = HashMap<Long, String>()
+        val anniversary = HashMap<Long, String>()
         val looks = HashMap<Long, Look>()
         val more = HashMap<Long, StringBuilder>()
         resolver.query(
@@ -184,7 +185,10 @@ class ContactStore(private val context: Context, private val scope: CoroutineSco
                     Org.CONTENT_ITEM_TYPE -> if (value.isNotBlank()) company.putIfAbsent(id, value)
                     Nickname.CONTENT_ITEM_TYPE -> if (value.isNotBlank()) nickname.putIfAbsent(id, value)
                     GroupMembership.CONTENT_ITEM_TYPE -> value.toLongOrNull()?.let { groups.getOrPut(id) { mutableSetOf() } += it }
-                    Event.CONTENT_ITEM_TYPE -> if (c.getInt(3) == Event.TYPE_BIRTHDAY) birthday.putIfAbsent(id, value)
+                    Event.CONTENT_ITEM_TYPE -> when (c.getInt(3)) {
+                        Event.TYPE_BIRTHDAY -> birthday.putIfAbsent(id, value)
+                        Event.TYPE_ANNIVERSARY -> anniversary.putIfAbsent(id, value)
+                    }
                     LookCodec.MIMETYPE -> looks.putIfAbsent(id, LookCodec.decode(value))
                     // Notes and addresses, only to be searched; capped so a long note stays light.
                     Note.CONTENT_ITEM_TYPE, StructuredPostal.CONTENT_ITEM_TYPE -> more.getOrPut(id) { StringBuilder() }.let { if (it.length < 600) it.append(value.take(300)).append(' ') }
@@ -215,6 +219,7 @@ class ContactStore(private val context: Context, private val scope: CoroutineSco
                 groups = groups[id].orEmpty(),
                 accounts = accounts[id].orEmpty(),
                 birthday = birthday[id],
+                anniversary = anniversary[id],
                 look = looks[id],
                 more = more[id]?.toString().orEmpty()
             )

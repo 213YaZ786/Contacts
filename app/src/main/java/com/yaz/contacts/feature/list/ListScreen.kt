@@ -700,21 +700,29 @@ val LocalImport = androidx.compose.runtime.staticCompositionLocalOf<(Long) -> Un
 
 /**
  * Birthdays today and in the week, on top of the list: a word to them goes
- * through the messaging app, a call through the phone app.
+ * through the messaging app, a call through the phone app. [anniversaries]
+ * stand among them by day, each marked as one.
  */
 @Composable
-internal fun BirthdayCardShown(birthdays: List<Triple<Contact, Long, Int?>>, onOpen: (Long) -> Unit) {
+internal fun BirthdayCardShown(birthdays: List<Triple<Contact, Long, Int?>>, onOpen: (Long) -> Unit, anniversaries: List<Triple<Contact, Long, Int?>> = emptyList()) {
     val context = LocalContext.current
+    val coming = (birthdays.map { it to false } + anniversaries.map { it to true }).sortedBy { it.first.second }
+    val heading = when {
+        anniversaries.isEmpty() -> "Birthdays"
+        birthdays.isEmpty() -> "Anniversaries"
+        else -> "Birthdays and anniversaries"
+    }
     com.yaz.contacts.ui.component.ZoneSurface(
         shape = androidx.compose.material3.ShapeDefaults.ExtraLarge,
         modifier = Modifier.widthIn(max = LineWidth).fillMaxWidth()
     ) {
         androidx.compose.foundation.layout.Column(Modifier.padding(vertical = 6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 14.dp, top = 8.dp, bottom = 4.dp)) {
-                androidx.compose.material3.Icon(AppIcons.Cake, null, tint = MaterialTheme.colorScheme.primary)
-                Text("Birthdays", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 10.dp))
+                androidx.compose.material3.Icon(if (birthdays.isEmpty()) AppIcons.Event else AppIcons.Cake, null, tint = MaterialTheme.colorScheme.primary)
+                Text(heading, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 10.dp))
             }
-            birthdays.forEach { (c, wait, age) ->
+            coming.forEach { (event, anniversary) ->
+                val (c, wait, age) = event
                 val haptics = rememberHaptics()
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -728,7 +736,8 @@ internal fun BirthdayCardShown(birthdays: List<Triple<Contact, Long, Int?>>, onO
                                 0L -> "Today"
                                 1L -> "Tomorrow"
                                 else -> "In $wait days"
-                            } + (age?.let { ", $it" } ?: ""), // joined with a comma, as AOSP Dialer's CallLogEntryText.java (https://android.googlesource.com/platform/packages/apps/Dialer/+/refs/heads/main/java/com/android/dialer/calllogutils/CallLogEntryText.java)
+                            } + if (anniversary) ", anniversary" + (age?.takeIf { it > 0 }?.let { if (it == 1) ", 1 year" else ", $it years" } ?: "")
+                            else age?.let { ", $it" } ?: "", // joined with a comma, as AOSP Dialer's CallLogEntryText.java (https://android.googlesource.com/platform/packages/apps/Dialer/+/refs/heads/main/java/com/android/dialer/calllogutils/CallLogEntryText.java)
                             style = MaterialTheme.typography.bodySmall,
                             color = if (wait == 0L) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                         )

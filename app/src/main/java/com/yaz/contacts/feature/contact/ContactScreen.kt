@@ -1,12 +1,17 @@
 package com.yaz.contacts.feature.contact
 
+import android.Manifest
 import android.app.Activity
+import android.content.ContentUris
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
+import android.provider.CalendarContract
 import android.provider.ContactsContract.CommonDataKinds.Email
+import android.provider.ContactsContract.CommonDataKinds.Event
 import android.provider.ContactsContract.CommonDataKinds.Phone
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -58,7 +63,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.core.content.ContextCompat
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -72,11 +79,15 @@ import androidx.compose.ui.unit.dp
 import com.yaz.contacts.core.contacts.Account
 import com.yaz.contacts.core.contacts.Dates
 import com.yaz.contacts.core.contacts.Details
+import com.yaz.contacts.core.contacts.EventDate
 import com.yaz.contacts.core.contacts.Field
+import com.yaz.contacts.core.dial.NumberActions
 import com.yaz.contacts.core.dial.Numbers
 import com.yaz.contacts.core.dial.Sisters
 import com.yaz.contacts.core.handoff.ChatDoor
 import com.yaz.contacts.core.handoff.Reach
+import com.yaz.contacts.core.handoff.Shortcuts
+import com.yaz.contacts.core.handoff.Talks
 import com.yaz.contacts.data.contacts.ContactStore
 import com.yaz.contacts.data.contacts.ContactWriter
 import com.yaz.contacts.data.contacts.Trash
@@ -103,7 +114,11 @@ import com.yaz.contacts.ui.component.rememberHaptics
 import com.yaz.contacts.ui.component.PageGutter
 import com.yaz.contacts.ui.icon.AppIcons
 import com.yaz.contacts.ui.theme.AnswerGreen
-import java.time.LocalDate
+import java.util.Calendar
+import java.util.Date
+import java.util.GregorianCalendar
+import java.util.Locale
+import java.util.TimeZone
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 import org.koin.compose.koinInject
@@ -432,6 +447,28 @@ internal fun reachableNumbersAsStateWithLifecycle(
 }
 
 /**
+ * AndroidX's collectAsStateWithLifecycle, its value read by [collect] each time the lifecycle reaches [minActiveState]
+ * instead of collected from a flow: asked again as the page resumes, never on a timer, held in memory only.
+ * https://raw.githubusercontent.com/androidx/androidx/androidx-main/lifecycle/lifecycle-runtime-compose/src/commonMain/kotlin/androidx/lifecycle/compose/FlowExt.kt#L178-L199
+ */
+@Composable
+internal fun <T> readAsStateWithLifecycle(
+    initialValue: T,
+    key: Any?,
+    lifecycle: Lifecycle = LocalLifecycleOwner.current.lifecycle,
+    minActiveState: Lifecycle.State = Lifecycle.State.RESUMED,
+    collect: suspend () -> T
+): State<T> {
+    val state = remember { mutableStateOf(initialValue) }
+    LaunchedEffect(key, lifecycle, minActiveState) {
+        lifecycle.repeatOnLifecycle(minActiveState) {
+            state.value = collect()
+        }
+    }
+    return state
+}
+
+/**
  * AOSP's PhoneNumberInteraction once the numbers are read: the same number twice counted once (Collapser.collapseList),
  * a single one acted on at once, several asked first. Its shortcut to the default number is not taken: the pages ask.
  * https://raw.githubusercontent.com/LineageOS/android_packages_apps_Dialer/lineage-23.0/java/com/android/dialer/interactions/PhoneNumberInteraction.java#L322-L331
@@ -481,16 +518,18 @@ internal fun encryptedCallTiles(context: Context, phoneList: List<String>, showD
 internal const val INTERACTION_CALL = 0
 internal const val INTERACTION_CALLS_WITH = 1
 internal const val INTERACTION_BLOCK = 2
+internal const val INTERACTION_MESSAGES_WITH = 3
 
 /**
- * The model's performAction: by the interaction type, Dialer's page of the number (its calls, or to block it), else the
- * encrypted call, video or not, whose intent is built then started.
+ * The model's performAction: by the interaction type, Dialer's page of the number (its calls, or to block it), the
+ * messaging app's conversation with it, else the encrypted call, video or not, whose intent is built then started.
  * https://raw.githubusercontent.com/LineageOS/android_packages_apps_Dialer/lineage-23.0/java/com/android/dialer/interactions/PhoneNumberInteraction.java#L169-L190
  */
 internal fun performAction(context: Context, phoneNumber: String, interactionType: Int, isVideoCall: Boolean) {
     when (interactionType) {
         INTERACTION_CALLS_WITH -> Reach.calls(context, phoneNumber)
         INTERACTION_BLOCK -> Reach.block(context, phoneNumber)
+        INTERACTION_MESSAGES_WITH -> Reach.message(context, listOf(phoneNumber))
         else -> {
             val intent = encryptedCallIntent(context, phoneNumber, isVideoCall) ?: return
             Reach.open(context, intent)
@@ -518,6 +557,7 @@ internal fun PhoneDisambiguationDialog(d: Details, phoneList: List<String>, inte
         val (title, icon) = when {
             interactionType == INTERACTION_CALLS_WITH -> "Calls with" to AppIcons.History
             interactionType == INTERACTION_BLOCK -> "Block" to AppIcons.Block
+            interactionType == INTERACTION_MESSAGES_WITH -> "Messages with" to AppIcons.Message
             isVideoCall -> "Video call" to AppIcons.Videocam
             else -> "Encrypted call" to AppIcons.Lock
         }
@@ -768,9 +808,11 @@ private fun ShareChoice(icon: ImageVector, title: String, note: String, onClick:
  * Everything the contact holds, a zone per kind, only the kinds it has. A long press on a value opens its menu
  * (onCreateContextMenu); [onDefault] saves a phone or an email as the default (true) or clears it (false), given by a
  * page whose contact can be edited: without it (the private page, a read-only contact) the menus hold no default.
+ * [reminders] adds "Remind me every year" to a date's menu, which names the person to the calendar: not for a private
+ * one.
  */
 @Composable
-internal fun Fields(d: Details, onDefault: ((EntryContextMenuInfo, Boolean) -> Unit)? = null) {
+internal fun Fields(d: Details, onDefault: ((EntryContextMenuInfo, Boolean) -> Unit)? = null, reminders: Boolean = true) {
     val context = LocalContext.current
     val res = context.resources
     val haptics = rememberHaptics()
@@ -842,7 +884,9 @@ internal fun Fields(d: Details, onDefault: ((EntryContextMenuInfo, Boolean) -> U
     }
     val events = d.events.mapNotNull { e -> Dates.parse(e.value)?.let { e to it } }
     if (events.isNotEmpty()) InfoZone("Dates") {
-        val today = LocalDate.now()
+        // Today by the phone's clock (System.currentTimeMillis, which a test holds still).
+        val today = java.time.Instant.ofEpochMilli(System.currentTimeMillis()).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+        val who = d.display.ifBlank { d.name.display() }.ifBlank { "Contact" }
         events.forEach { (e, date) ->
             val days = date.daysUntil(today)
             val age = date.ageNext(today)
@@ -857,8 +901,17 @@ internal fun Fields(d: Details, onDefault: ((EntryContextMenuInfo, Boolean) -> U
                 icon = if (e.kind == android.provider.ContactsContract.CommonDataKinds.Event.TYPE_BIRTHDAY) AppIcons.Cake else AppIcons.Event,
                 value = Dates.spoken(date),
                 label = listOfNotNull(Field.EVENT.label(res, e.kind, e.custom), note).joinToString(", "),
-                onClick = null,
-                menu = menuOf(Dates.spoken(date), Field.EVENT.label(res, e.kind, e.custom)),
+                onClick = { NumberActions.startActivityWithErrorToast(context, eventIntent(date, e.kind), NO_CALENDAR) },
+                menu = menuOf(Dates.spoken(date), Field.EVENT.label(res, e.kind, e.custom), actions = listOfNotNull(
+                    if (reminders) PillItem(AppIcons.Event, "Remind me every year", PillMotion.BOUNCE) {
+                        val title = when (e.kind) {
+                            android.provider.ContactsContract.CommonDataKinds.Event.TYPE_BIRTHDAY -> "Birthday of $who"
+                            android.provider.ContactsContract.CommonDataKinds.Event.TYPE_ANNIVERSARY -> "Anniversary of $who"
+                            else -> Field.EVENT.label(res, e.kind, e.custom)
+                        }
+                        NumberActions.startActivityWithErrorToast(context, remindIntent(title, date), NO_CALENDAR)
+                    } else null
+                )),
                 // On the day, a word to them goes through the messaging app.
                 trailing = if (days == 0L && d.phones.isNotEmpty() && Reach.canMessage(context)) ({
                     IconButton(onClick = { Reach.message(context, listOf(d.phones.first().value)) }) { Icon(AppIcons.Message, "Write to them", tint = MaterialTheme.colorScheme.primary) }
@@ -992,7 +1045,9 @@ private fun SplitContactConfirmationDialog(contacts: Int, onSplitContactConfirme
 
 /**
  * The model's PhoneNumberInteraction for a person's page, with the rows that start it: "Calls with them" (Dialer's page
- * of a number) and "Block" (the same page, else Android's blocked list), the same on a person's page and a private one.
+ * of a number), "Messages with them" (the conversation, only with our SMS there) and "Block" (Dialer's page, else
+ * Android's blocked list), the same on a person's page and a private one. With Settings' "Last call and message" on,
+ * the two first say when the last one was, else where it leads; the rows stand from the first frame.
  * The model lists each phone number as an entry of its own with its own actions (dataItemToEntry's PhoneDataItem), so
  * with several numbers a tap asks which: the interactionType is performed at once with one number (collapseList), else
  * after the PhoneDisambiguationDialogFragment's onClick picked one.
@@ -1011,6 +1066,14 @@ internal fun PhoneNumberInteraction(d: Details) {
     // The interaction while its number is asked.
     var interactionType by remember { mutableStateOf<Int?>(null) }
     val canShowCalls = Reach.canShowCalls(context)
+    val settingsStore: SettingsStore = koinInject()
+    val settings by settingsStore.settings.collectAsState()
+    val smsDoor = remember { Sisters.usable(context, Talks.SMS).isNotEmpty() }
+    val talked by readAsStateWithLifecycle(0L to 0L, phoneList to settings.lastTalks) {
+        if (!settings.lastTalks) 0L to 0L
+        else (Talks.last(context, phoneList, listOf(Talks.DIALER))?.maxOrNull() ?: 0L) to
+            (Talks.last(context, phoneList, listOf(Talks.SMS))?.maxOrNull() ?: 0L)
+    }
     fun onClick(type: Int) {
         // Android's blocked list takes no number: without Dialer it opens at once, with nothing to pick.
         val numbers = if (type == INTERACTION_BLOCK && !canShowCalls) phoneList.take(1) else phoneList
@@ -1019,7 +1082,9 @@ internal fun PhoneNumberInteraction(d: Details) {
         }
     }
 
-    if (canShowCalls) InfoRow(AppIcons.History, "Calls with them", "In Dialer", onClick = { onClick(INTERACTION_CALLS_WITH) })
+    val (lastCall, lastMessage) = talked
+    if (canShowCalls) InfoRow(AppIcons.History, "Calls with them", if (lastCall > 0) "Last call " + Talks.getCallDate(lastCall) else "In Dialer", onClick = { onClick(INTERACTION_CALLS_WITH) })
+    if (settings.lastTalks && smsDoor) InfoRow(AppIcons.Message, "Messages with them", if (lastMessage > 0) "Last message " + Talks.getCallDate(lastMessage) else "In SMS", onClick = { onClick(INTERACTION_MESSAGES_WITH) })
     InfoRow(AppIcons.Block, "Block", if (canShowCalls) "In Dialer" else "Android's blocked numbers", onClick = { onClick(INTERACTION_BLOCK) })
     interactionType?.let { PhoneDisambiguationDialog(d, phoneList, it, isVideoCall = false, onDisambigDialogDismissed = { interactionType = null }) }
 }
@@ -1030,12 +1095,60 @@ private fun Elsewhere(d: Details, onDelete: () -> Unit, onSeparate: () -> Unit, 
     val context = LocalContext.current
     InfoZone("More") {
         if (!android.provider.ContactsContract.isProfileId(d.id)) PhoneNumberInteraction(d)
-        val scope = rememberCoroutineScope()
         val accent = MaterialTheme.colorScheme.primary.toArgb()
         val haptics = rememberHaptics()
-        InfoRow(AppIcons.Add, "Add to the home screen", null, onClick = {
-            scope.launch { if (com.yaz.contacts.core.handoff.Shortcuts.pin(context, d, accent)) haptics.done() else haptics.reject() }
-        })
+        // On the home screen: their page, a call or a message, which number asked as the page's own tiles ask it (the
+        // Actions' choosing and numbers, its dialog of choices now the kit's ChoiceDialog). Without a number there is
+        // only their page: pinned at once.
+        // https://github.com/213YaZ786/Contacts/blob/main/app/src/main/java/com/yaz/contacts/feature/contact/ContactScreen.kt#Actions
+        var adding by remember { mutableStateOf(false) }
+        var choosing by remember { mutableStateOf<String?>(null) }
+        // What to pin, "page", "call" or "message" ("dial" when calls are refused), and the number.
+        var wanted by remember { mutableStateOf<Pair<String, String>?>(null) }
+        var toCall by rememberSaveable { mutableStateOf("") }
+        val numbers = d.phones.map { it.value }.distinctBy { it.filter(Char::isDigit).takeLast(9) }
+        val surface = MaterialTheme.colorScheme.surface.toArgb()
+        // A shortcut that calls needs the permission to call, asked first; refused, it leaves the number ready in the
+        // phone app, as Reach.call does.
+        val askToCall = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
+            wanted = (if (allowed) "call" else "dial") to toCall
+        }
+        LaunchedEffect(wanted) {
+            val (what, number) = wanted ?: return@LaunchedEffect
+            if (what == "call" && ContextCompat.checkSelfPermission(context, Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED) {
+                toCall = number
+                askToCall.launch(Manifest.permission.CALL_PHONE)
+            } else {
+                val action = when (what) { "call" -> Intent.ACTION_CALL; "dial" -> Intent.ACTION_DIAL; else -> Intent.ACTION_SENDTO }
+                val tint = if (what == "message") accent else AnswerGreen.toArgb()
+                val pinned = if (what == "page") Shortcuts.pin(context, d, accent)
+                else Shortcuts.pin(context, d, accent, number, action, surface, tint)
+                if (pinned) haptics.done() else haptics.reject()
+            }
+            wanted = null
+        }
+        InfoRow(AppIcons.Add, "Add to the home screen", null, onClick = { if (numbers.isEmpty()) wanted = "page" to "" else adding = true })
+        if (adding) com.yaz.contacts.ui.component.ChoiceDialog(
+            title = "Add to the home screen",
+            icon = AppIcons.Add,
+            options = listOfNotNull(
+                "page" to "Their page",
+                "call" to "Call",
+                ("message" to "Message").takeIf { Reach.canMessage(context) }
+            ),
+            onPick = { what ->
+                if (what == "page") wanted = what to ""
+                else if (numbers.size == 1) wanted = what to numbers[0]
+                else choosing = what
+            },
+            onDismiss = { adding = false }
+        )
+        choosing?.let { what ->
+            NumberChoice(d, title = if (what == "call") "Call" else "Message", onDismiss = { choosing = null }) { number ->
+                choosing = null
+                wanted = what to number
+            }
+        }
         InfoRow(AppIcons.Account, d.accounts.joinToString(", ") { accountLabel(it) }, "Saved in", onClick = if (d.readOnly || android.provider.ContactsContract.isProfileId(d.id)) null else onMove)
         if (d.raws.size > 1) InfoRow(AppIcons.PersonRemove, "Separate", "Back into ${d.raws.size} contacts", onClick = onSeparate)
         if (!d.readOnly && !android.provider.ContactsContract.isProfileId(d.id)) InfoRow(AppIcons.Lock, "Keep private", "Only in Contacts", onClick = onPrivate)
@@ -1210,6 +1323,110 @@ internal fun onCreateContextMenu(
 
 @OptIn(ExperimentalFoundationApi::class)
 private fun Modifier.combinedClickableCompat(onClick: () -> Unit): Modifier = this.then(Modifier.combinedClickable(onClick = onClick))
+
+/**
+ * A date row's tap: the calendar at the date, as the model makes an event entry's intent: the year set to 0 for a
+ * birthday or an anniversary so that the click opens the coming one, another date keeping its own year.
+ * https://raw.githubusercontent.com/LineageOS/android_packages_apps_Contacts/lineage-24.0/src/com/android/contacts/quickcontact/QuickContactActivity.java#L1666-L1681
+ */
+internal fun eventIntent(date: EventDate, eventType: Int): Intent {
+    // The model's parseDate: the date in UTC, the year 0 when none is stored.
+    val cal = Calendar.getInstance(TimeZone.getTimeZone("UTC"), Locale.US)
+    cal.clear()
+    cal.set(date.year ?: 0, date.month - 1, date.day)
+    if (eventType == Event.TYPE_ANNIVERSARY || eventType == Event.TYPE_BIRTHDAY) {
+        // setting the year to 0 makes a click open the coming birthday
+        cal.set(Calendar.YEAR, 0)
+    }
+    val nextAnniversary = getNextAnnualDate(cal)
+    val builder = CalendarContract.CONTENT_URI.buildUpon()
+    builder.appendPath("time")
+    ContentUris.appendId(builder, nextAnniversary.time)
+    return Intent(Intent.ACTION_VIEW).setData(builder.build())
+}
+
+/**
+ * "Remind me every year": the calendar app opens a new event filled in, all day from the date's coming day, repeating
+ * each year, and the user saves it there; no permission. The docs' insert intent.
+ * https://developer.android.com/identity/providers/calendar-provider#intent-insert
+ * A 29 February is kept every year, on February's last day: BYMONTHDAY counted from the month's end, RFC 5545 3.3.10,
+ * from the coming February's.
+ * https://www.rfc-editor.org/rfc/rfc5545.txt
+ */
+internal fun remindIntent(title: String, date: EventDate): Intent {
+    val cal = Calendar.getInstance(TimeZone.getTimeZone("UTC"), Locale.US)
+    cal.clear()
+    cal.set(0, date.month - 1, date.day)
+    val leapDay = date.month == 2 && date.day == 29
+    val startMillis: Long = Calendar.getInstance().run {
+        if (leapDay) {
+            timeInMillis = System.currentTimeMillis()
+            // This February's while it is January or February, next year's after.
+            if (get(Calendar.MONTH) > Calendar.FEBRUARY) add(Calendar.YEAR, 1)
+            set(Calendar.DAY_OF_MONTH, 1)
+            set(Calendar.MONTH, Calendar.FEBRUARY)
+            set(Calendar.DAY_OF_MONTH, getActualMaximum(Calendar.DAY_OF_MONTH))
+        } else {
+            time = getNextAnnualDate(cal)
+        }
+        // Midday, so the day is the same read in the phone's zone or in UTC.
+        set(Calendar.HOUR_OF_DAY, 12)
+        set(Calendar.MINUTE, 0)
+        set(Calendar.SECOND, 0)
+        set(Calendar.MILLISECOND, 0)
+        timeInMillis
+    }
+    return Intent(Intent.ACTION_INSERT)
+        .setData(CalendarContract.Events.CONTENT_URI)
+        .putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, startMillis)
+        .putExtra(CalendarContract.EXTRA_EVENT_END_TIME, startMillis)
+        .putExtra(CalendarContract.EXTRA_EVENT_ALL_DAY, true)
+        .putExtra(CalendarContract.Events.TITLE, title)
+        .putExtra(CalendarContract.Events.RRULE, if (leapDay) "FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=-1" else "FREQ=YEARLY")
+}
+
+/** The words for a phone with no calendar app, said as any app missing is. */
+private const val NO_CALENDAR = "No calendar app"
+
+/**
+ * Given a calendar (possibly holding only a day of the year), the earliest anniversary of it that is today or later when
+ * it has no year, else the date itself, in the phone's time zone.
+ * https://raw.githubusercontent.com/LineageOS/android_packages_apps_Contacts/lineage-24.0/src/com/android/contacts/util/DateUtils.java#getNextAnnualDate
+ */
+internal fun getNextAnnualDate(target: Calendar): Date {
+    val today = Calendar.getInstance()
+    today.timeInMillis = System.currentTimeMillis()
+
+    // Round the current time to the exact start of today so that when we compare
+    // today against the target date, both dates are set to exactly 0000H.
+    today.set(Calendar.HOUR_OF_DAY, 0)
+    today.set(Calendar.MINUTE, 0)
+    today.set(Calendar.SECOND, 0)
+    today.set(Calendar.MILLISECOND, 0)
+
+    // The model's isYearSet: the YEAR field tracks whether the year is set.
+    val isYearSet = target.get(Calendar.YEAR) > 1
+    val targetYear = target.get(Calendar.YEAR)
+    val targetMonth = target.get(Calendar.MONTH)
+    val targetDay = target.get(Calendar.DAY_OF_MONTH)
+    val isFeb29 = targetMonth == Calendar.FEBRUARY && targetDay == 29
+    val anniversary = GregorianCalendar()
+    anniversary.timeInMillis = System.currentTimeMillis()
+    // Convert from the UTC date to the local date. Set the year to today's year if there is no provided year
+    anniversary.set(if (!isYearSet) today.get(Calendar.YEAR) else targetYear, targetMonth, targetDay)
+    // If the anniversary's date is before the start of today and there is no year set, increment the year by 1. If the
+    // day is 29 February, keep going until the next leap year.
+    if (!isYearSet) {
+        var anniversaryYear = today.get(Calendar.YEAR)
+        if (anniversary.before(today) || (isFeb29 && !anniversary.isLeapYear(anniversaryYear))) {
+            do {
+                anniversaryYear += 1
+            } while (isFeb29 && !anniversary.isLeapYear(anniversaryYear))
+            anniversary.set(anniversaryYear, targetMonth, targetDay)
+        }
+    }
+    return anniversary.time
+}
 
 /** A contact with several numbers: which one, on a pane of glass. [phoneList] keeps those alone; [icon] says what a tap does. */
 @Composable

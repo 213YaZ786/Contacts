@@ -61,7 +61,9 @@ data class Settings(
     /** How long the app stays open after leaving it, in seconds (0: locked at once). */
     val lockAfterSeconds: Int = 60,
     /** Numbers offered as "talked with often" that the user waved away. */
-    val notToSave: Set<String> = emptySet()
+    val notToSave: Set<String> = emptySet(),
+    /** A person's page says when the last call and the last message were, asked of Dialer and SMS. */
+    val lastTalks: Boolean = true
 )
 
 /**

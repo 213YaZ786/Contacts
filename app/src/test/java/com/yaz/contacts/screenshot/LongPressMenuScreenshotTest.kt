@@ -25,6 +25,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.captureScreenRoboImage
+import com.yaz.contacts.core.contacts.Dates
 import com.yaz.contacts.core.dial.Numbers
 import com.yaz.contacts.feature.contact.ContactScreen
 import com.yaz.contacts.feature.list.ListScreen
@@ -153,5 +154,20 @@ class LongPressMenuScreenshotTest : ScreenshotBase() {
     @Test
     fun fieldRowEdge() = captureEdge("menu_field", interact = ::holdSecondNumber, window = true) {
         ContactScreen(id = 1, onBack = {}, onEdit = {}, onDeleted = {}, shown = People.longDetails)
+    }
+
+    // A date's menu, with "Remind me every year", taken as fieldRow and fieldRowEdge above.
+    // https://github.com/213YaZ786/Contacts/blob/main/app/src/test/java/com/yaz/contacts/screenshot/LongPressMenuScreenshotTest.kt#fieldRow
+    // https://github.com/213YaZ786/Contacts/blob/main/app/src/test/java/com/yaz/contacts/screenshot/LongPressMenuScreenshotTest.kt#fieldRowEdge
+    private fun holdBirthday() = hold(Dates.spoken(Dates.parse("1990-03-12")!!))
+
+    @Test
+    fun dateRow() = capture("menu_date", interact = ::holdBirthday, window = true) {
+        ContactScreen(id = 2, onBack = {}, onEdit = {}, onDeleted = {}, shown = People.datedDetails)
+    }
+
+    @Test
+    fun dateRowEdge() = captureEdge("menu_date", interact = ::holdBirthday, window = true) {
+        ContactScreen(id = 2, onBack = {}, onEdit = {}, onDeleted = {}, shown = People.datedDetails)
     }
 }
