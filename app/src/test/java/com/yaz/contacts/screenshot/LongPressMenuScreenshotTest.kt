@@ -18,11 +18,10 @@ import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.dropbox.differ.SimpleImageComparator
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.captureScreenRoboImage
@@ -79,21 +78,19 @@ class LongPressMenuScreenshotTest : ScreenshotBase() {
     }
 
     private fun holdCard() {
-        compose.onAllNodesWithContentDescription("Favorites").onFirst().performClick()
+        // The tab is chosen by its click action, with no finger on it: a touch leaves Material's ripple on the tab, a
+        // RippleDrawable that Android times itself, outside the test's clock, and it showed under the menu's blur.
+        // https://developer.android.com/reference/kotlin/androidx/compose/ui/test/package-summary#performSemanticsAction
+        compose.onAllNodesWithContentDescription("Favorites").onFirst().performSemanticsAction(SemanticsActions.OnClick)
         compose.waitForIdle()
         hold("Valentina Ivanova")
     }
 
     private fun holdSecondNumber() = hold(Numbers.format(compose.activity, "+33140000000"))
 
-    // Under the blur, the dock's chosen tab (its glass lens) comes out a shade apart from run to run on the JVM: 1 to 3
-    // of 255 on some pixels of that spot only (measured over five runs), never seen, while every other picture is
-    // pixel-perfect. Those pictures take differ's own per-pixel colour distance (Roborazzi's
-    // CompareOptions.imageComparator, SimpleImageComparator, RGBA distance in 0..1) at 0.03 instead of 0.007: a shade
-    // of 4 on every channel at most is let through, a word or an edge that moves still fails, as no pixel may change.
-    // https://github.com/takahirom/roborazzi/blob/main/README.md
+    // Pixel-perfect, as every other picture. https://github.com/takahirom/roborazzi/blob/main/README.md
     private val overDock = RoborazziOptions(
-        compareOptions = RoborazziOptions.CompareOptions(changeThreshold = 0f, imageComparator = SimpleImageComparator(maxDistance = 0.03f)),
+        compareOptions = RoborazziOptions.CompareOptions(changeThreshold = 0f),
         recordOptions = RoborazziOptions.RecordOptions(resizeScale = 0.5)
     )
 
