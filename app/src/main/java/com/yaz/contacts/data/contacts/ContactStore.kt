@@ -333,7 +333,7 @@ class ContactStore(private val context: Context, private val scope: CoroutineSco
     fun phoneAccount() = Account(null, null, "This phone")
 
     /** Account types whose app syncs contacts both ways, so their contacts can be changed here. */
-    private fun writableTypes(): Set<String> = runCatching {
+    fun writableTypes(): Set<String> = runCatching {
         ContentResolver.getSyncAdapterTypes()
             .filter { it.authority == ContactsContract.AUTHORITY && it.supportsUploading() }
             .map { it.accountType }.toSet()
@@ -518,7 +518,117 @@ class ContactStore(private val context: Context, private val scope: CoroutineSco
         }.getOrNull()
     }
 
+    /**
+     * AOSP's buildAggregationSuggestionUri: Android's AggregationSuggestions asked by the typed name and by how it sounds,
+     * [SUGGESTIONS_LIMIT] at most, for a new contact (contact id 0); null while neither name holds anything. Android has
+     * had the Builder since API 23, so the model's Compat one is not needed.
+     * https://raw.githubusercontent.com/LineageOS/android_packages_apps_Contacts/lineage-24.0/src/com/android/contacts/editor/AggregationSuggestionEngine.java#buildAggregationSuggestionUri
+     */
+    fun buildAggregationSuggestionUri(values: Name): Uri? {
+        val nameSb = StringBuilder()
+        appendValue(nameSb, values.prefix)
+        appendValue(nameSb, values.given)
+        appendValue(nameSb, values.middle)
+        appendValue(nameSb, values.family)
+        appendValue(nameSb, values.suffix)
+
+        val phoneticNameSb = StringBuilder()
+        appendValue(phoneticNameSb, values.phoneticFamily)
+        appendValue(phoneticNameSb, values.phoneticMiddle)
+        appendValue(phoneticNameSb, values.phoneticGiven)
+
+        if (nameSb.isEmpty() && phoneticNameSb.isEmpty()) return null
+
+        val uriBuilder = ContactsContract.Contacts.AggregationSuggestions.Builder()
+            .setLimit(SUGGESTIONS_LIMIT)
+            .setContactId(0L)
+        if (nameSb.isNotEmpty()) uriBuilder.addNameParameter(nameSb.toString())
+        if (phoneticNameSb.isNotEmpty()) uriBuilder.addNameParameter(phoneticNameSb.toString())
+        return uriBuilder.build()
+    }
+
+    // https://raw.githubusercontent.com/LineageOS/android_packages_apps_Contacts/lineage-24.0/src/com/android/contacts/editor/AggregationSuggestionEngine.java#appendValue
+    private fun appendValue(sb: StringBuilder, value: String) {
+        if (value.isNotEmpty()) {
+            if (sb.isNotEmpty()) sb.append(' ')
+            sb.append(value)
+        }
+    }
+
+    /**
+     * AOSP's loadAggregationSuggestions: the ids Android suggests for [uri], then those contacts' rows, off the main
+     * thread. The model drops an answer once a newer name waits: here the caller's coroutine is cancelled then. Each
+     * contact once, as its row shows it (name, face, colour), in the order of the model's data query; private people are
+     * not in Android's store, so never suggested. The model keeps the rows of one account only, those it can join; here
+     * the tap opens the person's own editor, whatever their account.
+     * https://raw.githubusercontent.com/LineageOS/android_packages_apps_Contacts/lineage-24.0/src/com/android/contacts/editor/AggregationSuggestionEngine.java#loadAggregationSuggestions
+     */
+    suspend fun loadAggregationSuggestions(uri: Uri): List<Contact> = withContext(Dispatchers.IO) {
+        runCatching {
+            val mSuggestedContactIds = resolver.query(uri, arrayOf(ContactsContract.Contacts._ID), null, null, null)?.use { cursor ->
+                buildList { while (cursor.moveToNext()) add(cursor.getLong(0)) }
+            }.orEmpty().sorted()
+            if (mSuggestedContactIds.isEmpty()) return@runCatching emptyList<Contact>()
+
+            val sb = StringBuilder(DataQuery.SELECTION_PREFIX)
+            val count = mSuggestedContactIds.size
+            for (i in 0 until count) {
+                if (i > 0) sb.append(',')
+                sb.append(mSuggestedContactIds[i])
+            }
+            sb.append(')')
+
+            val suggestions = LinkedHashMap<Long, Contact>()
+            resolver.query(Data.CONTENT_URI, DataQuery.COLUMNS, sb.toString(), null, Data.CONTACT_ID)?.use { dataCursor ->
+                while (dataCursor.moveToNext()) {
+                    val contactId = dataCursor.getLong(DataQuery.CONTACT_ID)
+                    val name = dataCursor.getString(DataQuery.NAME).orEmpty()
+                    val suggestion = suggestions[contactId] ?: Contact(
+                        id = contactId,
+                        lookup = dataCursor.getString(DataQuery.LOOKUP_KEY).orEmpty(),
+                        name = name,
+                        alternative = dataCursor.getString(DataQuery.ALTERNATIVE) ?: name,
+                        photo = dataCursor.getString(DataQuery.PHOTO),
+                        starred = dataCursor.getInt(DataQuery.STARRED) != 0
+                    )
+                    suggestions[contactId] = if (dataCursor.getString(DataQuery.MIMETYPE) != LookCodec.MIMETYPE) suggestion
+                    else suggestion.copy(look = LookCodec.decode(dataCursor.getString(DataQuery.DATA1).orEmpty()))
+                }
+            }
+            suggestions.values.toList()
+        }.getOrDefault(emptyList())
+    }
+
+    /** The model's DataQuery: the rows of the suggested contacts. */
+    private object DataQuery {
+        val SELECTION_PREFIX = Data.MIMETYPE + " IN ('" +
+            Phone.CONTENT_ITEM_TYPE + "','" +
+            Email.CONTENT_ITEM_TYPE + "','" +
+            StructuredName.CONTENT_ITEM_TYPE + "','" +
+            Nickname.CONTENT_ITEM_TYPE + "','" +
+            ContactsContract.CommonDataKinds.Photo.CONTENT_ITEM_TYPE + "','" +
+            LookCodec.MIMETYPE + "') AND " + Data.CONTACT_ID + " IN ("
+
+        val COLUMNS = arrayOf(
+            Data.CONTACT_ID, Data.LOOKUP_KEY, Data.MIMETYPE, Data.DATA1,
+            Data.DISPLAY_NAME_PRIMARY, ContactsContract.Contacts.DISPLAY_NAME_ALTERNATIVE, Data.PHOTO_THUMBNAIL_URI, Data.STARRED
+        )
+
+        const val CONTACT_ID = 0
+        const val LOOKUP_KEY = 1
+        const val MIMETYPE = 2
+        const val DATA1 = 3
+        const val NAME = 4
+        const val ALTERNATIVE = 5
+        const val PHOTO = 6
+        const val STARRED = 7
+    }
+
     companion object {
+        /** AOSP's AggregationSuggestionEngine: three people at most, asked once typing pauses this long. */
+        const val SUGGESTIONS_LIMIT = 3
+        const val SUGGESTION_LOOKUP_DELAY_MILLIS = 300L
+
         /** Android's own kinds of rows; any other comes from another app. */
         private val ANDROID_KINDS = setOf(
             StructuredName.CONTENT_ITEM_TYPE, Phone.CONTENT_ITEM_TYPE, Email.CONTENT_ITEM_TYPE, StructuredPostal.CONTENT_ITEM_TYPE,

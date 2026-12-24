@@ -248,6 +248,14 @@ private fun ContactsNavHost(nav: NavHostController, start: String, finish: ((Int
                     onCard = { nav.navigate(Routes.CARD) },
                     card = drafts.peek(card) as? Details,
                     onCardTaken = { entry.savedStateHandle["card"] = -1L },
+                    // AOSP's onEditOtherRawContactRequested: the person's editor, given what was typed, and this one ends.
+                    // https://raw.githubusercontent.com/LineageOS/android_packages_apps_Contacts/lineage-24.0/src/com/android/contacts/activities/ContactEditorActivity.java#onEditOtherRawContactRequested
+                    onEditOtherRawContactRequested = { contactId, values, mUpdatedPhotos ->
+                        nav.navigate(Routes.edit(contactId, drafts.put(values))) { popUpTo(Routes.EDIT) { inclusive = true } }
+                        // The photo chosen goes to that editor, as the card read does, before it is drawn.
+                        nav.currentBackStackEntry?.savedStateHandle?.set("mUpdatedPhotos", mUpdatedPhotos)
+                    },
+                    mUpdatedPhotos = entry.savedStateHandle["mUpdatedPhotos"],
                     onClose = ::back,
                     onSaved = { saved ->
                         // The caller asked for this editor itself when the app opened on it (an insert, an edit). A new

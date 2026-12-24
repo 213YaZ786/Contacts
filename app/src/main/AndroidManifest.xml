@@ -261,6 +261,22 @@
             </intent-filter>
         </activity-alias>
 
+        <!-- A picture another app offers as a contact's photo ("Use as"), the model's AttachPhotoActivity and its filter
+             (https://raw.githubusercontent.com/LineageOS/android_packages_apps_Contacts/lineage-24.0/AndroidManifest.xml#intent-filter).
+             Only a content URI is read, decoded in the isolated process; nothing is written before the user chooses a
+             person and accepts the crop. -->
+        <activity-alias
+            android:name=".AttachPhoto"
+            android:targetActivity=".HandOffActivity"
+            android:label="@string/attach_photo"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.ATTACH_DATA" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+            </intent-filter>
+        </activity-alias>
+
         <!-- What the user's contacts share through the messaging app's encrypted
              chat, handed over by that app only (signature permission); kept as
              offers until the user applies them. Nothing can be read through it. -->

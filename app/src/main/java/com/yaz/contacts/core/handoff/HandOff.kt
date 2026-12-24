@@ -43,6 +43,11 @@ sealed interface HandOff {
     data class ImportText(val text: String) : HandOff
     /** The contact with this number or address, or a new one with it. */
     data class ShowOrCreate(val scheme: String, val value: String, val name: String?) : HandOff
+    /**
+     * A picture another app gives to be a contact's photo: the intent's data, as the model's AttachPhotoActivity takes it.
+     * https://raw.githubusercontent.com/LineageOS/android_packages_apps_Contacts/lineage-24.0/src/com/android/contacts/activities/AttachPhotoActivity.java#L64-L69
+     */
+    data class AttachPhoto(val inputUri: Uri) : HandOff
 }
 
 enum class PickKind { CONTACT, PHONE, EMAIL, POSTAL }
@@ -73,6 +78,11 @@ object HandOffs {
             Intent.ACTION_INSERT -> HandOff.Insert(prefill(intent))
             Intent.ACTION_INSERT_OR_EDIT -> HandOff.InsertOrEdit(prefill(intent))
             Intent.ACTION_PICK, Intent.ACTION_GET_CONTENT -> HandOff.Pick(pickKind(intent.type ?: intent.data?.toString().orEmpty()))
+            // A picture is read only from what the asking app shares, never a path on the phone, this app's own files or
+            // another user's store.
+            Intent.ACTION_ATTACH_DATA -> intent.data
+                ?.takeIf { it.scheme == "content" && it.userInfo == null && it.authority?.startsWith(OWN) == false }
+                ?.let { HandOff.AttachPhoto(it) }
             android.nfc.NfcAdapter.ACTION_NDEF_DISCOVERED -> nfcCard(intent)?.let { HandOff.ImportText(it) }
             SHOW_OR_CREATE -> {
                 val data = intent.data ?: return null

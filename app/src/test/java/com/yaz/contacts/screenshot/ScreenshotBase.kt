@@ -1,5 +1,6 @@
 package com.yaz.contacts.screenshot
 
+import android.os.Looper
 import android.os.SystemClock
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -33,6 +34,7 @@ import org.koin.android.ext.koin.androidContext
 import org.koin.core.context.startKoin
 import org.koin.core.context.stopKoin
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.util.TimeZone
 
@@ -74,6 +76,11 @@ abstract class ScreenshotBase {
         }
 
         override fun after() {
+            // Compose's GlobalSnapshotManager sends apply notifications from one coroutine for the whole JVM. A message
+            // it left in the main looper as a test ended was thrown away by the looper's reset, and from then on a
+            // write made outside composition could go unseen (NothingJumpsTest's undo pill). So the looper is run while
+            // it still lives, the compose rule (order 1) having disposed its content.
+            shadowOf(Looper.getMainLooper()).idle()
             TimeZone.setDefault(zone)
         }
     }

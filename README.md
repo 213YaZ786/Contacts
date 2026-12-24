@@ -5,15 +5,19 @@ A contacts app for Android. No account, no tracking, no ads.
 - Everyone on your phone and in your accounts: favourites on top, A to Z
   with the letters at the edge, search by name, number, email or company,
   filters by label or by recent changes.
-- Birthdays of the week on top, with a message or a call in one tap.
+- Birthdays and anniversaries of the week on top, with a message or a
+  call in one tap.
+- A date opens your calendar; a yearly reminder can be added there.
 - A person's page: call, message or email them in your phone and
   messaging apps; every number, address and date with its label; the
   calls with them and blocking in Dialer; an encrypted or video call in
-  SMS with people who have its chat.
+  SMS with people who have its chat; when you last called and wrote.
 - What your phone does for each person: their ringtone, their vibration,
   their colour on calls and messages, their calls sent to voicemail.
 - Every field Android keeps, photos framed in a circle or a ready picture
   (origami, illustrations, patterns), pronouns, the account to save in.
+  A person already saved is offered while you type a new one.
+- A picture from your gallery set as a contact's photo.
 - A person's page in their own colours, from their photo.
 - Your own card, shared as a QR code, or by touching another phone with
   Contacts; you choose what it gives. QR codes and paper business cards
@@ -23,7 +27,8 @@ A contacts app for Android. No account, no tracking, no ads.
   for a while, and numbers you talk with often but never saved.
 - Private contacts: kept only in Contacts, sealed on the phone; your phone
   and messaging apps still show their name, no other app sees them.
-- Favourites on the home screen as a widget; a person pinned there too.
+- Favourites on the home screen as a widget; a person's page, a call or a
+  message pinned there too.
 - Share a contact as a card, or several at once.
 - Choose several people to share, merge, label, message or delete them
   together; people saved twice found and merged.

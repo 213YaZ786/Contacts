@@ -75,7 +75,9 @@ data class PickRow(val uri: Uri, val value: String, val label: String)
 fun PickScreen(
     kind: PickKind, title: String, onClose: () -> Unit, onPicked: (Uri) -> Unit,
     // Everyone, as the store reads them; a screenshot test gives fixed people here, the store being empty on the JVM.
-    everyone: List<Contact>? = null
+    everyone: List<Contact>? = null,
+    // Only the people who can be changed, for a picture that is to be written into the one picked.
+    editable: Boolean = false
 ) {
     val store: ContactStore = koinInject()
     val settingsStore: SettingsStore = koinInject()
@@ -97,8 +99,10 @@ fun PickScreen(
 
     // Who has an address, read when one is asked for; the numbers and emails are already in the list's own rows.
     val postal by produceState<Set<Long>?>(null, kind, all) { if (kind == PickKind.POSTAL) value = configureLoader(context) }
+    // A contact takes changes when one of its raw contacts is the phone's own or of an account that syncs them back.
+    val writable = remember(editable) { if (editable) store.writableTypes() else emptySet() }
     val withKind = remember(all, kind, postal) {
-        all?.let { list ->
+        all?.let { every -> if (editable) every.filter { c -> c.accounts.any { it.isEmpty() || it.substringBefore('/') in writable } } else every }?.let { list ->
             when (kind) {
                 PickKind.CONTACT -> list
                 PickKind.PHONE -> list.filter { it.phones.isNotEmpty() }

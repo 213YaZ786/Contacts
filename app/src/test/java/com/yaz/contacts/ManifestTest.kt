@@ -123,6 +123,18 @@ class ManifestTest {
         assertTrue("android.intent.category.DEFAULT" in categories)
     }
 
+    // Another app's "Use as" asks for ATTACH_DATA on an image, as the model's AttachPhotoActivity is declared
+    // (https://raw.githubusercontent.com/LineageOS/android_packages_apps_Contacts/lineage-24.0/AndroidManifest.xml#intent-filter).
+    @Test
+    fun `a picture can be given as a contact's photo`() {
+        val alias = component("activity-alias", "com.yaz.contacts.AttachPhoto")
+        assertEquals("com.yaz.contacts.HandOffActivity", alias.attr("targetActivity"))
+        assertEquals("true", alias.attr("exported"))
+        assertEquals(setOf("android.intent.action.ATTACH_DATA"), actions(alias))
+        assertEquals(setOf("android.intent.category.DEFAULT"), alias.all("category").map { it.attr("name") }.toSet())
+        assertEquals(listOf("image/*"), alias.all("data").map { it.attr("mimeType") })
+    }
+
     @Test
     fun `the NFC card, the tag and the widget keep their filters behind the system's permission`() {
         val nfc = component("activity-alias", "com.yaz.contacts.NfcCard")

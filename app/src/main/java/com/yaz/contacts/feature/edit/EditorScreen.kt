@@ -16,7 +16,12 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -64,8 +69,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -79,6 +86,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -92,6 +100,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.yaz.contacts.core.contacts.Account
 import com.yaz.contacts.core.contacts.Address
+import com.yaz.contacts.core.contacts.Contact
+import com.yaz.contacts.core.contacts.Contacts
 import com.yaz.contacts.core.contacts.Dates
 import com.yaz.contacts.core.contacts.Details
 import com.yaz.contacts.core.contacts.EventDate
@@ -103,8 +113,10 @@ import com.yaz.contacts.core.contacts.Organization
 import com.yaz.contacts.data.contacts.ContactStore
 import com.yaz.contacts.data.contacts.ContactWriter
 import com.yaz.contacts.data.settings.SettingsStore
+import com.yaz.contacts.feature.common.LineWidth
 import com.yaz.contacts.feature.common.PageButtons
 import com.yaz.contacts.feature.common.PageButtonsRoom
+import com.yaz.contacts.feature.common.PersonLine
 import com.yaz.contacts.feature.contact.accountLabel
 import com.yaz.contacts.ui.component.ContactAvatar
 import com.yaz.contacts.ui.component.FloatingFrame
@@ -143,11 +155,18 @@ fun EditorScreen(
     // A business card read by the camera, handed back to this editor, and told once taken.
     // https://developer.android.com/guide/navigation/use-graph/programmatic
     card: Details? = null,
-    onCardTaken: () -> Unit = {}
+    onCardTaken: () -> Unit = {},
+    // A person already saved, tapped under the name: their editor takes this one's place, with what was typed and the
+    // photo chosen, a file of the cache.
+    // https://raw.githubusercontent.com/LineageOS/android_packages_apps_Contacts/lineage-24.0/src/com/android/contacts/activities/ContactEditorActivity.java#onEditOtherRawContactRequested
+    onEditOtherRawContactRequested: (Long, Details, String?) -> Unit = { _, _, _ -> },
+    // That photo, in the person's editor: shown there, written only on Save.
+    mUpdatedPhotos: String? = null
 ) {
     val store: ContactStore = koinInject()
     val writer: ContactWriter = koinInject()
     val settingsStore: SettingsStore = koinInject()
+    val settings by settingsStore.settings.collectAsState()
     val context = LocalContext.current
     val haptics = rememberHaptics()
     val scope = rememberCoroutineScope()
@@ -174,8 +193,13 @@ fun EditorScreen(
         if (draft != null) return@LaunchedEffect
         val base = shown ?: contactId?.let { store.details(it) }
         original = base
+        // Labels chosen for a contact then left for this person go to them, those of their account only: a label is one
+        // account's, the account of the raw contact edited.
+        // https://github.com/LineageOS/android_packages_apps_Contacts/blob/lineage-24.0/src/com/android/contacts/editor/RawContactEditorView.java#L554-L590
+        val own = base?.takeUnless { it.readOnly }?.let { it.mainAccount?.key ?: it.accounts.firstOrNull()?.key.orEmpty() } ?: if (me) "" else account?.key.orEmpty()
+        val given = prefill?.copy(groups = prefill.groups.filter { g -> store.groups.value.any { it.id == g && it.account == own } }.toSet())
         // Rows of accounts that take no changes stay out of the editor, untouched.
-        draft = merge(base?.let { withoutLocked(it) } ?: Details(), prefill)
+        draft = merge(base?.let { withoutLocked(it) } ?: Details(), given)
     }
     LaunchedEffect(card, draft != null) {
         val read = card ?: return@LaunchedEffect
@@ -183,7 +207,7 @@ fun EditorScreen(
         onCardTaken()
     }
 
-    var updatedPhotos by rememberSaveable { mutableStateOf<String?>(null) }
+    var updatedPhotos by rememberSaveable { mutableStateOf(mUpdatedPhotos) }
     var photo by remember { mutableStateOf<Bitmap?>(null) }
     var photoRemoved by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(Unit) {
@@ -285,6 +309,51 @@ fun EditorScreen(
     val pageScroll = rememberScrollState()
     // The page's full scroll when "More fields" was tapped, -1 when nothing is held in place.
     val heldAt = remember { intArrayOf(-1) }
+
+    // People already saved whose name is like the one typed, for a new contact only.
+    var mAggregationSuggestions by remember { mutableStateOf<List<Contact>>(emptyList()) }
+    var nameFocused by remember { mutableStateOf(false) }
+    val changes by store.changes.collectAsState()
+    val mSuggestionsUri = if (contactId == null && !me) draft?.let { store.buildAggregationSuggestionUri(it.name) } else null
+    // AOSP's onAggregationSuggestionChange: nothing once the editor saves or finishes (no longer EDITING), else the rows
+    // shown are replaced, by none when there is none. They grow under the name: while a field below them is typed, the
+    // page scrolls by what they add, as for "More fields", so that field stays where it is.
+    // https://raw.githubusercontent.com/LineageOS/android_packages_apps_Contacts/lineage-24.0/src/com/android/contacts/editor/ContactEditorFragment.java#onAggregationSuggestionChange
+    // not ported: onItemClick (in app/src/main/java/com/yaz/contacts/feature/edit/EditorScreen.kt#AggregationSuggestionAdapter)
+    fun onAggregationSuggestionChange(suggestions: List<Contact>) {
+        val activity = context as? android.app.Activity
+        if (activity?.isFinishing == true || draft == null || saving) return
+        if (!nameFocused && suggestions.size > mAggregationSuggestions.size) {
+            heldAt[0] = pageScroll.maxValue
+            scope.launch {
+                kotlinx.coroutines.delay(1_000)
+                heldAt[0] = -1
+            }
+        }
+        mAggregationSuggestions = suggestions
+    }
+    // The model's engine waits a short pause after the last change of the name, and looks again when the contacts change.
+    LaunchedEffect(mSuggestionsUri, changes) {
+        if (mSuggestionsUri == null) {
+            onAggregationSuggestionChange(emptyList())
+            return@LaunchedEffect
+        }
+        kotlinx.coroutines.delay(ContactStore.SUGGESTION_LOOKUP_DELAY_MILLIS)
+        onAggregationSuggestionChange(store.loadAggregationSuggestions(mSuggestionsUri))
+    }
+    // AOSP's doEditSuggestedContact: the contact being typed is left, nothing of it saved, and the chosen person's editor
+    // takes what was typed, merged into theirs as for a number another app gives, and the photo chosen.
+    // https://raw.githubusercontent.com/LineageOS/android_packages_apps_Contacts/lineage-24.0/src/com/android/contacts/editor/ContactEditorFragment.java#doEditSuggestedContact
+    fun doEditSuggestedContact(contactId: Long) {
+        val values = draft?.let { trimEmpty(it, Details(), false) } ?: Details()
+        onEditOtherRawContactRequested(contactId, values, updatedPhotos)
+    }
+    // AOSP's onEditAction: a person tapped is asked about before anything is left; asked again after a recreation.
+    // https://raw.githubusercontent.com/LineageOS/android_packages_apps_Contacts/lineage-24.0/src/com/android/contacts/editor/ContactEditorFragment.java#onEditAction
+    val openDialog = rememberSaveable { mutableStateOf<Pair<Long, String>?>(null) }
+    fun onEditAction(contactId: Long, name: String) {
+        openDialog.value = contactId to name
+    }
     // The title bare and pinned, no Close or tick in a bar: Cancel and Save are two buttons at the bottom, above the
     // keyboard, in the thumb's reach, Save filled (Frontr's point 55, Suite U10). Cancel asks before losing a change,
     // as Close did; the system back asks nothing more than before.
@@ -399,7 +468,7 @@ fun EditorScreen(
             // An optional field shows with "More fields", or once it holds something; a new contact starts on the first name.
             // https://raw.githubusercontent.com/LineageOS/android_packages_apps_Contacts/lineage-24.0/src/com/android/contacts/editor/TextFieldsEditorView.java#L416-L421
             // https://raw.githubusercontent.com/LineageOS/android_packages_apps_Contacts/lineage-24.0/src/com/android/contacts/editor/RawContactEditorView.java#L521-L531
-            Group("Name") {
+            Column(Modifier.onFocusChanged { nameFocused = it.hasFocus }) { Group("Name") {
                 if (!willHide(d.name.prefix, !more)) Input(d.name.prefix, "Title (Dr, Mrs)") { v -> edit { it.copy(name = it.name.copy(prefix = v)) } }
                 Input(d.name.given, "First name", capital = true, focus = contactId == null && !started, onFocused = { started = true }) { v -> edit { it.copy(name = it.name.copy(given = v)) } }
                 if (!willHide(d.name.middle, !more)) Input(d.name.middle, "Middle name", capital = true) { v -> edit { it.copy(name = it.name.copy(middle = v)) } }
@@ -410,6 +479,26 @@ fun EditorScreen(
                 if (!willHide(d.name.phoneticFamily, !more)) Input(d.name.phoneticFamily, "Last name as it sounds") { v -> edit { it.copy(name = it.name.copy(phoneticFamily = v)) } }
                 if (!willHide(d.nickname?.value.orEmpty(), !more)) Input(d.nickname?.value.orEmpty(), "Nickname", capital = true) { v -> edit { it.copy(nickname = (it.nickname ?: Labelled(kind = 1, value = "")).copy(value = v)) } }
                 if (!willHide(d.look.pronouns, !more)) Input(d.look.pronouns, "Pronouns (she/her, he/him, they/them…)", max = 40) { v -> edit { it.copy(look = it.look.copy(pronouns = v)) } }
+            } }
+            // The people already saved, under the name: the page under them moves down, nothing is covered, on the theme's
+            // scheme as Dialer's 2G notice opens in its column; nothing when there is none, the last rows kept as they leave.
+            // https://raw.githubusercontent.com/213YaZ786/Dialer/main/app/src/main/java/com/yaz/dialer/feature/call/CallNetwork.kt#NetworkAlertBanner
+            var shownSuggestions by remember { mutableStateOf(mAggregationSuggestions) }
+            if (mAggregationSuggestions.isNotEmpty()) shownSuggestions = mAggregationSuggestions
+            val motionScheme = MaterialTheme.motionScheme
+            AnimatedVisibility(
+                visible = mAggregationSuggestions.isNotEmpty(),
+                modifier = Modifier.widthIn(max = LineWidth).fillMaxWidth(),
+                enter = fadeIn(motionScheme.defaultEffectsSpec()) + expandVertically(motionScheme.defaultSpatialSpec(), expandFrom = Alignment.Top),
+                exit = fadeOut(motionScheme.fastEffectsSpec()) + shrinkVertically(motionScheme.defaultSpatialSpec())
+            ) {
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Already saved", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 12.dp, top = 16.dp))
+                    AggregationSuggestionAdapter(
+                        { id -> shownSuggestions.firstOrNull { it.id == id }?.let { onEditAction(id, Contacts.shown(it, settings.lastNameFirst)) } },
+                        shownSuggestions, settings.lastNameFirst
+                    )
+                }
             }
             Group("Work") {
                 Input(d.organization.company, "Company", capital = true) { v -> edit { it.copy(organization = it.organization.copy(company = v)) } }
@@ -501,6 +590,34 @@ fun EditorScreen(
             dismissButton = { QuietButton(onClick = { leaving = false }) { Text("Keep editing") } }
         )
     }
+    SuggestionEditConfirmationDialog(openDialog, ::doEditSuggestedContact)
+}
+
+/**
+ * AOSP's SuggestionEditConfirmationDialogFragment, asked before the contact being typed is left for the chosen person's
+ * editor, Cancel changing nothing, written as Material 3's alert dialog sample with the kit's dialog and buttons.
+ * https://raw.githubusercontent.com/LineageOS/android_packages_apps_Contacts/lineage-24.0/src/com/android/contacts/editor/SuggestionEditConfirmationDialogFragment.java#onCreateDialog
+ * https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/samples/src/main/java/androidx/compose/material3/samples/AlertDialogSamples.kt#L54-L71
+ * not ported: onCreateDialog (platform: a composable, no DialogFragment)
+ * not ported: onClick (platform: a Compose lambda, no listener class)
+ */
+@Composable
+private fun SuggestionEditConfirmationDialog(openDialog: MutableState<Pair<Long, String>?>, doEditSuggestedContact: (Long) -> Unit) {
+    val (contactId, name) = openDialog.value ?: return
+    ZoneAlertDialog(
+        onDismissRequest = { openDialog.value = null },
+        title = { Text(text = "Edit $name?") },
+        text = { Text(text = "What you typed is added") },
+        confirmButton = {
+            BoldButton(filled = true, onClick = {
+                openDialog.value = null
+                doEditSuggestedContact(contactId)
+            }) { Text("Edit") }
+        },
+        dismissButton = {
+            QuietButton(onClick = { openDialog.value = null }) { Text("Cancel") }
+        },
+    )
 }
 
 /**
@@ -601,6 +718,8 @@ fun merge(base: Details, add: Details?): Details {
         organization = if (base.organization.isEmpty) add.organization else base.organization,
         nickname = base.nickname ?: add.nickname,
         note = base.note ?: add.note,
+        groups = base.groups + add.groups,
+        look =if (base.look.pronouns.isEmpty()) base.look.copy(pronouns = add.look.pronouns) else base.look,
         phones = base.phones + add.phones.filter { p -> base.phones.none { digits(it.value) == digits(p.value) } },
         emails = base.emails + add.emails.filter { e -> base.emails.none { it.value.equals(e.value, true) } },
         addresses = base.addresses + add.addresses,
@@ -657,6 +776,29 @@ private fun filter(source: String, dest: String, max: Int): String {
     val dend = dest.length - tail
     val keep = InputFilter.LengthFilter(maxOf(max, dest.length)).filter(inserted, 0, inserted.length, SpannedString(dest), start, dend)
     return if (keep == null) source else dest.substring(0, start) + keep + dest.substring(dend)
+}
+
+/**
+ * AOSP's AggregationSuggestionAdapter: each suggestion at its position bound to a row (AggregationSuggestionView's face
+ * and name, as the app's lists draw a person), whose listener is asked to edit that person on a tap.
+ * https://raw.githubusercontent.com/LineageOS/android_packages_apps_Contacts/lineage-24.0/src/com/android/contacts/editor/ContactEditorFragment.java#AggregationSuggestionAdapter
+ * not ported: getView, getItemId, getItem, getCount (platform: Compose draws each row, no adapter)
+ */
+@Composable
+private fun AggregationSuggestionAdapter(mListener: (Long) -> Unit, mSuggestions: List<Contact>, lastNameFirst: Boolean) {
+    for (position in mSuggestions.indices) {
+        val suggestion = mSuggestions[position]
+        key(suggestion.id) {
+            PersonLine(
+                name = Contacts.shown(suggestion, lastNameFirst),
+                photo = suggestion.photo,
+                subtitle = null,
+                starred = suggestion.starred,
+                look = suggestion.look,
+                onOpen = { mListener(suggestion.id) }
+            )
+        }
+    }
 }
 
 @Composable

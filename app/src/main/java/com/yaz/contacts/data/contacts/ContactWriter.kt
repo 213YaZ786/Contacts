@@ -159,6 +159,25 @@ class ContactWriter(private val context: Context) {
         }
 
     /**
+     * AOSP's AttachPhotoActivity#saveContact: a photo given by another app goes to the raw contact of [contact] that
+     * takes changes (the model's getFirstWritableRawContact, here the one the editor writes). Only people who have one
+     * are offered, so none is made for a contact that has none. [cropped] is the photo as the user framed it, written
+     * whole through the raw contact's display photo, Android making the thumbnail.
+     * https://raw.githubusercontent.com/LineageOS/android_packages_apps_Contacts/lineage-24.0/src/com/android/contacts/activities/AttachPhotoActivity.java#saveContact
+     */
+    suspend fun saveContact(contact: Details, cropped: Bitmap): Boolean = withContext(Dispatchers.IO) {
+        runCatching {
+            // No raw contacts found for the contact, or none that takes changes.
+            if (contact.raws.isEmpty() || contact.readOnly) return@runCatching false
+            // Obtain the raw contact that we will save to.
+            val raw = contact.mainRaw
+            if (raw == 0L) return@runCatching false
+            writePhoto(raw, cropped)
+            true
+        }.getOrDefault(false)
+    }
+
+    /**
      * AOSP's buildDiffWrapper, its rule for an insert beside a contact that exists: the new raw contact is bound to it
      * strongly, by the first raw contact found there (findRawContactId), in the same batch. One raw contact is written
      * per save, so the rules between several inserts do not arise; joining and splitting by the user are [merge] and
