@@ -53,14 +53,17 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastFirst
 import com.yaz.contacts.ui.component.BoldButton
+import com.yaz.contacts.ui.component.CARD_CONTENT_START
 import com.yaz.contacts.ui.component.ContactAvatar
+import com.yaz.contacts.ui.component.ItemLeadingAvatarSize
+import com.yaz.contacts.ui.component.ListCapsule
 import com.yaz.contacts.ui.component.QuietButton
 import com.yaz.contacts.ui.component.FloatingPane
 import com.yaz.contacts.ui.component.LocalLeftHanded
 import com.yaz.contacts.ui.component.OneHandedMode
 import com.yaz.contacts.ui.component.ZoneAlertDialog
-import com.yaz.contacts.ui.component.ZoneSurface
 import com.yaz.contacts.ui.component.rememberHaptics
+import com.yaz.contacts.ui.glass.LocalGlass
 import com.yaz.contacts.ui.component.PageGutter
 import com.yaz.contacts.ui.icon.AppIcons
 import kotlinx.coroutines.delay
@@ -80,16 +83,18 @@ private const val mUnknownNameText = "No name"
  * a tap opens them, a long press offers the rest. [selected] marks it in a
  * choice of several.
  */
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun PersonLine(
     name: String,
     photo: String?,
     subtitle: String?,
     starred: Boolean,
-    onOpen: () -> Unit,
+    /** Null: the line itself does nothing, its [trailing] buttons do. */
+    onOpen: (() -> Unit)?,
     modifier: Modifier = Modifier,
     selected: Boolean = false,
+    accent: Boolean = selected,
+    subtitleColor: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.onSurfaceVariant,
     onLongPress: (() -> Unit)? = null,
     look: com.yaz.contacts.core.contacts.Look? = null,
     // What stands at the line's start when it is not a person's face: Material 3's ListItem slot.
@@ -98,48 +103,44 @@ fun PersonLine(
     trailing: (@Composable () -> Unit)? = null
 ) {
     val haptics = rememberHaptics()
-    // A line on the page: Material 3's extra large corner, 28 dp (ShapeDefaults,
-    // https://developer.android.com/reference/kotlin/androidx/compose/material3/ShapeDefaults).
-    val shape = ShapeDefaults.ExtraLarge
-    ZoneSurface(
-        shape = shape,
-        accent = selected,
-        modifier = modifier.widthIn(max = LineWidth).fillMaxWidth().clip(shape).combinedClickable(
-            onClickLabel = "Open",
-            onLongClickLabel = if (onLongPress != null) "More" else null,
-            onClick = {
+    // The capsule of every app's lists (the kit's ListCapsule).
+    ListCapsule(
+        accent = accent,
+        modifier = modifier.widthIn(max = LineWidth).fillMaxWidth(),
+        onClickLabel = "Open",
+        onLongClickLabel = if (onLongPress != null) "More" else null,
+        onClick = onOpen?.let {
+            {
                 haptics.tick()
                 onOpen()
-            },
-            onLongClick = onLongPress
-        )
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 14.dp, end = 12.dp, top = 10.dp, bottom = 10.dp)) {
+            }
+        },
+        onLongClick = onLongPress,
+        face = {
             Box {
-                if (leadingContent != null) leadingContent() else ContactAvatar(name, photo, 44.dp, look = look?.forAvatar())
+                if (leadingContent != null) leadingContent() else ContactAvatar(name, photo, ItemLeadingAvatarSize, look = look?.forAvatar())
                 if (selected) {
                     Box(Modifier.align(Alignment.BottomEnd).size(18.dp).clip(CircleShape).graphicsLayer { }, contentAlignment = Alignment.Center) {
                         Icon(AppIcons.CheckCircle, contentDescription = "Selected", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
                     }
                 }
             }
-            Column(Modifier.weight(1f).padding(start = 14.dp)) {
-                // The name wraps and the line grows with it; the star keeps its room at the end of the first line.
-                Row(verticalAlignment = Alignment.Top) {
-                    WrappedName(name.ifBlank { mUnknownNameText }, MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f, fill = false))
-                    if (starred) {
-                        Spacer(Modifier.width(6.dp))
-                        Icon(AppIcons.Star, contentDescription = "Favorite", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 2.dp).size(16.dp))
-                    }
-                }
-                // A company or an address is never cut either: it wraps under the name. Chosen, it takes the line's
-                // content colour, which ZoneSurface works out against its accent wash; onSurfaceVariant is made for
-                // the plain ground and falls under 4.5 on the wash at night.
-                subtitle?.let {
-                    WrappedName(it, MaterialTheme.typography.bodyMedium, color = if (selected) androidx.compose.ui.graphics.Color.Unspecified else MaterialTheme.colorScheme.onSurfaceVariant)
-                }
+        },
+        end = trailing
+    ) {
+        // The name wraps and the line grows with it; the star keeps its room at the end of the first line.
+        Row(verticalAlignment = Alignment.Top) {
+            WrappedName(name.ifBlank { mUnknownNameText }, MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f, fill = false))
+            if (starred) {
+                Spacer(Modifier.width(6.dp))
+                Icon(AppIcons.Star, contentDescription = "Favorite", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 2.dp).size(16.dp))
             }
-            trailing?.invoke()
+        }
+        // A company or an address is never cut either: it wraps under the name. On the accent, it takes the line's
+        // content colour, which ZoneSurface works out against its accent wash; onSurfaceVariant is made for
+        // the plain ground and falls under 4.5 on the wash at night.
+        subtitle?.let {
+            WrappedName(it, MaterialTheme.typography.bodyMedium, color = if (accent) androidx.compose.ui.graphics.Color.Unspecified else subtitleColor)
         }
     }
 }
@@ -209,9 +210,9 @@ fun ListHeading(text: String, modifier: Modifier = Modifier) {
         text,
         style = MaterialTheme.typography.titleSmall,
         fontWeight = FontWeight.SemiBold,
-        color = MaterialTheme.colorScheme.primary,
-        // On the line of its rows' content (PersonLine's 14 dp).
-        modifier = modifier.widthIn(max = LineWidth).fillMaxWidth().padding(start = 14.dp, top = 10.dp)
+        color = LocalGlass.current?.headingTint ?: MaterialTheme.colorScheme.primary,
+        // On the line of its rows' content (ListCapsule's).
+        modifier = modifier.widthIn(max = LineWidth).fillMaxWidth().padding(start = CARD_CONTENT_START, top = 10.dp)
     )
 }
 

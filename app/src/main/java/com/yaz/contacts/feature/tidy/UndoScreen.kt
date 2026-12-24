@@ -16,6 +16,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import com.yaz.contacts.ui.component.BoldButton
 import com.yaz.contacts.ui.component.GlassCheck
+import com.yaz.contacts.ui.component.ItemLeadingAvatarSize
 import com.yaz.contacts.ui.component.QuietButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -102,7 +103,7 @@ fun UndoScreen(
                     starred = false,
                     // A day is no person: the history glyph in a disc the face's size, never the weekday's initial.
                     leadingContent = {
-                        Box(Modifier.size(44.dp).background(MaterialTheme.colorScheme.primaryContainer, CircleShape), contentAlignment = Alignment.Center) {
+                        Box(Modifier.size(ItemLeadingAvatarSize).background(MaterialTheme.colorScheme.primaryContainer, CircleShape), contentAlignment = Alignment.Center) {
                             Icon(AppIcons.History, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
                         }
                     },

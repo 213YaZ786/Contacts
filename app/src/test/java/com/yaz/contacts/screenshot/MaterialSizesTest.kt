@@ -65,6 +65,9 @@ import com.yaz.contacts.feature.contact.PosterScreen
 import com.yaz.contacts.feature.edit.EditorScreen
 import com.yaz.contacts.feature.edit.PictureChoice
 import com.yaz.contacts.feature.list.BirthdayCardShown
+import com.yaz.contacts.ui.component.CARD_CONTENT_START
+import com.yaz.contacts.ui.component.CARD_WORDS_START
+import com.yaz.contacts.ui.component.ItemLeadingAvatarSize
 import com.yaz.contacts.feature.list.KeepInTouch
 import com.yaz.contacts.feature.list.LetterRail
 import com.yaz.contacts.feature.list.TalkedOften
@@ -387,7 +390,7 @@ class MaterialSizesTest : ScreenshotBase() {
                 PersonLine(name = "Bob", photo = null, subtitle = null, starred = false, onOpen = {})
             }
         }
-        assertEquals(14f, dp(left(hasText("Favorites")) - left(button("Bob"))), 0.5f)
+        assertEquals(CARD_CONTENT_START.value, dp(left(hasText("Favorites")) - left(button("Bob"))), 0.5f)
     }
 
     @Test
@@ -399,10 +402,10 @@ class MaterialSizesTest : ScreenshotBase() {
     @Test
     fun theChoosersHeadingStandsOnItsRowsLine() {
         show { ChooseScreen(adding = null, onClose = {}, onNew = {}, onExisting = {}, everyone = People.others) }
-        assertEquals(14f, dp(left(hasText("Someone already saved")) - left(button("Create a new contact"))), 0.5f)
+        assertEquals(CARD_CONTENT_START.value, dp(left(hasText("Someone already saved")) - left(button("Create a new contact"))), 0.5f)
     }
 
-    // A card's heading and rows start where a person's row starts its own: 14 dp in.
+    // A section's heading and lines start where a person's line starts its own: ListCapsule's 12 dp in.
     @Test
     fun theCardsOfTheListStartAsAPersonsRow() {
         val pm = shadowOf(compose.activity.packageManager)
@@ -430,13 +433,15 @@ class MaterialSizesTest : ScreenshotBase() {
         until(hasText("Keep in touch"))
         until(hasText("9 calls and messages lately"))
         val card = left(button("Bob"))
-        // The heading after its icon (24 dp) and 10 dp; the name after the face (36 dp) and 12 dp.
-        assertEquals(48f, dp(left(hasText("Birthdays")) - card), 0.5f)
-        assertEquals(62f, dp(left(hasText("Bob"), unmerged = true) - card), 0.5f)
-        assertEquals(48f, dp(left(hasText("Keep in touch")) - card), 0.5f)
-        assertEquals(62f, dp(left(hasText("Joëlle Martin"), unmerged = true) - card), 0.5f)
-        assertEquals(48f, dp(left(hasText("You talk with them often")) - card), 0.5f)
-        assertEquals(14f, dp(left(hasText("9 calls and messages lately")) - card), 0.5f)
+        // The heading after its icon (24 dp) and 10 dp; the words after the face (40 dp) and 12 dp.
+        val heading = CARD_CONTENT_START.value + 24f + 10f
+        val words = (CARD_CONTENT_START + ItemLeadingAvatarSize + CARD_WORDS_START).value
+        assertEquals(heading, dp(left(hasText("Birthdays")) - card), 0.5f)
+        assertEquals(words, dp(left(hasText("Bob"), unmerged = true) - card), 0.5f)
+        assertEquals(heading, dp(left(hasText("Keep in touch")) - card), 0.5f)
+        assertEquals(words, dp(left(hasText("Joëlle Martin"), unmerged = true) - card), 0.5f)
+        assertEquals(heading, dp(left(hasText("You talk with them often")) - card), 0.5f)
+        assertEquals(words, dp(left(hasText("9 calls and messages lately")) - card), 0.5f)
     }
 
     private fun drop() = show {

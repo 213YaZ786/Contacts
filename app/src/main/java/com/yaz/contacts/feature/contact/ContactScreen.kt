@@ -112,6 +112,7 @@ import com.yaz.contacts.feature.common.ActionTile
 import com.yaz.contacts.feature.common.EvenRows
 import com.yaz.contacts.ui.component.ZoneSurface
 import com.yaz.contacts.ui.component.rememberHaptics
+import com.yaz.contacts.ui.glass.LocalGlass
 import com.yaz.contacts.ui.component.PageGutter
 import com.yaz.contacts.ui.icon.AppIcons
 import com.yaz.contacts.ui.theme.AnswerGreen
@@ -1198,7 +1199,7 @@ fun InfoZone(title: String, content: @Composable ColumnScope.() -> Unit) {
     Text(
         title,
         style = MaterialTheme.typography.titleSmall,
-        color = MaterialTheme.colorScheme.primary,
+        color = LocalGlass.current?.headingTint ?: MaterialTheme.colorScheme.primary,
         // On the line of its rows' icons (InfoRow's 16 dp).
         modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(start = 16.dp, top = 14.dp, bottom = 6.dp)
     )

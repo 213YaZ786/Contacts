@@ -45,6 +45,7 @@ import com.yaz.contacts.ui.component.LocalLeftHanded
 import com.yaz.contacts.ui.component.OneHandedMode
 import com.yaz.contacts.ui.component.ZoneSurface
 import com.yaz.contacts.ui.component.rememberHaptics
+import com.yaz.contacts.ui.glass.LocalGlass
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -143,7 +144,7 @@ fun LetterRail(
                             last,
                             style = MaterialTheme.typography.displaySmall,
                             fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.primary
+                            color = LocalGlass.current?.headingTint ?: MaterialTheme.colorScheme.primary
                         )
                     }
                 }

@@ -4,3 +4,4 @@
 # reads back keeps the unshrunk size. The pictures show the name whole, and hyphenated with its hyphen at 200 %.
 cut | contact_long_word | Wolfeschlegel | false: whole in the picture, shrunk by the kit's WholeText
 word | contact_long_word_edge | Wolfeschlegel | false: broken with a drawn hyphen, by the kit's WholeText
+ground | contact_ | no text, no role | the person's own light over the ground at the page's top (the kit's HeroGlow)

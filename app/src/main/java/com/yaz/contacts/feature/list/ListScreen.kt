@@ -2,7 +2,6 @@ package com.yaz.contacts.feature.list
 
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -55,6 +54,7 @@ import com.yaz.contacts.feature.common.ListHeading
 import com.yaz.contacts.feature.common.PersonLine
 import com.yaz.contacts.feature.common.rememberUndo
 import com.yaz.contacts.feature.main.TabFrame
+import com.yaz.contacts.ui.component.CARD_CONTENT_START
 import com.yaz.contacts.ui.component.EmptyZone
 import com.yaz.contacts.ui.component.FloatingPane
 import com.yaz.contacts.ui.component.LoadingMark
@@ -66,6 +66,7 @@ import com.yaz.contacts.ui.component.PillMotion
 import com.yaz.contacts.ui.component.SearchPill
 import com.yaz.contacts.ui.component.rememberHaptics
 import com.yaz.contacts.ui.component.rememberPillMenu
+import com.yaz.contacts.ui.glass.LocalGlass
 import com.yaz.contacts.ui.component.PageGutter
 import com.yaz.contacts.ui.icon.AppIcons
 import com.yaz.contacts.ui.theme.AnswerGreen
@@ -658,36 +659,28 @@ internal fun SharedWithYouCard(people: List<Contact>, onOpen: (Long) -> Unit) {
     if (all.isEmpty()) return
     val drafts: com.yaz.contacts.core.handoff.Drafts = koinInject()
     val nav = LocalImport.current
-    com.yaz.contacts.ui.component.ZoneSurface(
-        shape = androidx.compose.material3.ShapeDefaults.ExtraLarge,
-        accent = true,
+    // Its heading over its people, each on their own capsule as everywhere in the list (PersonLine).
+    androidx.compose.foundation.layout.Column(
+        verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
         modifier = Modifier.widthIn(max = LineWidth).fillMaxWidth()
     ) {
-        // Its heading and rows on the line of a person's row (PersonLine's 14 dp).
-        androidx.compose.foundation.layout.Column(Modifier.padding(vertical = 6.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 14.dp, top = 8.dp, bottom = 4.dp)) {
-                androidx.compose.material3.Icon(AppIcons.Update, null)
-                Text("Shared with you", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(start = 10.dp))
-            }
-            all.forEach { offer ->
-                val key = com.yaz.contacts.data.contacts.Offers.key(offer.number)
-                val who = people.firstOrNull { c -> c.phones.any { com.yaz.contacts.data.contacts.Offers.key(it) == key } }
-                val title = who?.name ?: com.yaz.contacts.core.vcard.VCard.parse(offer.card, max = 1).firstOrNull()?.title ?: offer.number
-                val haptics = rememberHaptics()
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth().clickable {
-                        haptics.tick()
-                        if (who != null) onOpen(who.id) else nav(drafts.put(offer.card))
-                    }.padding(horizontal = 14.dp, vertical = 8.dp)
-                ) {
-                    com.yaz.contacts.ui.component.ContactAvatar(title, who?.photo, 36.dp, look = who?.look?.forAvatar())
-                    androidx.compose.foundation.layout.Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                        com.yaz.contacts.feature.common.WrappedName(title, MaterialTheme.typography.titleMedium)
-                        Text(if (who != null) "Their card changed" else "Not in your contacts yet", style = MaterialTheme.typography.bodySmall)
-                    }
-                }
-            }
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = CARD_CONTENT_START, top = 10.dp)) {
+            androidx.compose.material3.Icon(AppIcons.Update, null, tint = LocalGlass.current?.headingTint ?: MaterialTheme.colorScheme.primary)
+            Text("Shared with you", style = MaterialTheme.typography.titleSmall, color = LocalGlass.current?.headingTint ?: MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 10.dp))
+        }
+        all.forEach { offer ->
+            val key = com.yaz.contacts.data.contacts.Offers.key(offer.number)
+            val who = people.firstOrNull { c -> c.phones.any { com.yaz.contacts.data.contacts.Offers.key(it) == key } }
+            val title = who?.name ?: com.yaz.contacts.core.vcard.VCard.parse(offer.card, max = 1).firstOrNull()?.title ?: offer.number
+            PersonLine(
+                name = title,
+                photo = who?.photo,
+                subtitle = if (who != null) "Their card changed" else "Not in your contacts yet",
+                starred = false,
+                onOpen = { if (who != null) onOpen(who.id) else nav(drafts.put(offer.card)) },
+                accent = true,
+                look = who?.look
+            )
         }
     }
 }
@@ -712,46 +705,44 @@ internal fun BirthdayCardShown(birthdays: List<Triple<Contact, Long, Int?>>, onO
         birthdays.isEmpty() -> "Anniversaries"
         else -> "Birthdays and anniversaries"
     }
-    com.yaz.contacts.ui.component.ZoneSurface(
-        shape = androidx.compose.material3.ShapeDefaults.ExtraLarge,
+    // Its heading over its people, each on their own capsule as everywhere in the list (PersonLine).
+    androidx.compose.foundation.layout.Column(
+        verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
         modifier = Modifier.widthIn(max = LineWidth).fillMaxWidth()
     ) {
-        androidx.compose.foundation.layout.Column(Modifier.padding(vertical = 6.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 14.dp, top = 8.dp, bottom = 4.dp)) {
-                androidx.compose.material3.Icon(if (birthdays.isEmpty()) AppIcons.Event else AppIcons.Cake, null, tint = MaterialTheme.colorScheme.primary)
-                Text(heading, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 10.dp))
-            }
-            coming.forEach { (event, anniversary) ->
-                val (c, wait, age) = event
-                val haptics = rememberHaptics()
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth().clickable { haptics.tick(); onOpen(c.id) }.padding(start = 14.dp, end = 8.dp, top = 6.dp, bottom = 6.dp)
-                ) {
-                    com.yaz.contacts.ui.component.ContactAvatar(c.name, c.photo, 36.dp, look = c.look?.forAvatar())
-                    androidx.compose.foundation.layout.Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                        com.yaz.contacts.feature.common.WrappedName(c.name, MaterialTheme.typography.titleMedium)
-                        Text(
-                            when (wait) {
-                                0L -> "Today"
-                                1L -> "Tomorrow"
-                                else -> "In $wait days"
-                            } + if (anniversary) ", anniversary" + (age?.takeIf { it > 0 }?.let { if (it == 1) ", 1 year" else ", $it years" } ?: "")
-                            else age?.let { ", $it" } ?: "", // joined with a comma, as AOSP Dialer's CallLogEntryText.java (https://android.googlesource.com/platform/packages/apps/Dialer/+/refs/heads/main/java/com/android/dialer/calllogutils/CallLogEntryText.java)
-                            style = MaterialTheme.typography.bodySmall,
-                            color = if (wait == 0L) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    c.phones.firstOrNull()?.let { number ->
-                        if (Reach.canMessage(context)) androidx.compose.material3.IconButton(onClick = { haptics.tick(); Reach.message(context, listOf(number)) }) {
-                            androidx.compose.material3.Icon(AppIcons.Message, "Write to ${c.name}", tint = MaterialTheme.colorScheme.primary)
-                        }
-                        androidx.compose.material3.IconButton(onClick = { haptics.firm(); Reach.call(context, number) }) {
-                            androidx.compose.material3.Icon(AppIcons.Call, "Call ${c.name}", tint = AnswerGreen)
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = CARD_CONTENT_START, top = 10.dp)) {
+            androidx.compose.material3.Icon(if (birthdays.isEmpty()) AppIcons.Event else AppIcons.Cake, null, tint = LocalGlass.current?.headingTint ?: MaterialTheme.colorScheme.primary)
+            Text(heading, style = MaterialTheme.typography.titleSmall, color = LocalGlass.current?.headingTint ?: MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 10.dp))
+        }
+        coming.forEach { (event, anniversary) ->
+            val (c, wait, age) = event
+            val haptics = rememberHaptics()
+            PersonLine(
+                name = c.name,
+                photo = c.photo,
+                subtitle = when (wait) {
+                    0L -> "Today"
+                    1L -> "Tomorrow"
+                    else -> "In $wait days"
+                } + if (anniversary) ", anniversary" + (age?.takeIf { it > 0 }?.let { if (it == 1) ", 1 year" else ", $it years" } ?: "")
+                else age?.let { ", $it" } ?: "", // joined with a comma, as AOSP Dialer's CallLogEntryText.java (https://android.googlesource.com/platform/packages/apps/Dialer/+/refs/heads/main/java/com/android/dialer/calllogutils/CallLogEntryText.java)
+                starred = false,
+                onOpen = { onOpen(c.id) },
+                subtitleColor = if (wait == 0L) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                look = c.look,
+                trailing = c.phones.firstOrNull()?.let { number ->
+                    {
+                        Row {
+                            if (Reach.canMessage(context)) androidx.compose.material3.IconButton(onClick = { haptics.tick(); Reach.message(context, listOf(number)) }) {
+                                androidx.compose.material3.Icon(AppIcons.Message, "Write to ${c.name}", tint = MaterialTheme.colorScheme.primary)
+                            }
+                            androidx.compose.material3.IconButton(onClick = { haptics.firm(); Reach.call(context, number) }) {
+                                androidx.compose.material3.Icon(AppIcons.Call, "Call ${c.name}", tint = AnswerGreen)
+                            }
                         }
                     }
                 }
-            }
+            )
         }
     }
 }

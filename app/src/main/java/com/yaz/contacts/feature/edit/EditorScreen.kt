@@ -129,6 +129,7 @@ import com.yaz.contacts.ui.component.LoadingMark
 import com.yaz.contacts.ui.component.ZoneAlertDialog
 import com.yaz.contacts.ui.component.ZoneSurface
 import com.yaz.contacts.ui.component.rememberHaptics
+import com.yaz.contacts.ui.glass.LocalGlass
 import com.yaz.contacts.ui.component.PageGutter
 import com.yaz.contacts.ui.icon.AppIcons
 import java.io.File
@@ -495,7 +496,7 @@ fun EditorScreen(
                 exit = fadeOut(motionScheme.fastEffectsSpec()) + shrinkVertically(motionScheme.defaultSpatialSpec())
             ) {
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Already saved", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 12.dp, top = 16.dp))
+                    Text("Already saved", style = MaterialTheme.typography.titleSmall, color = LocalGlass.current?.headingTint ?: MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 12.dp, top = 16.dp))
                     AggregationSuggestionAdapter(
                         { id -> shownSuggestions.firstOrNull { it.id == id }?.let { onEditAction(id, Contacts.shown(it, settings.lastNameFirst)) } },
                         shownSuggestions, settings.lastNameFirst
@@ -842,7 +843,7 @@ private fun Group(title: String, content: @Composable ColumnScope.() -> Unit) {
     Text(
         title,
         style = MaterialTheme.typography.titleSmall,
-        color = MaterialTheme.colorScheme.primary,
+        color = LocalGlass.current?.headingTint ?: MaterialTheme.colorScheme.primary,
         modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(start = 12.dp, top = 16.dp, bottom = 6.dp)
     )
     // The size animates inside the zone: around it, animateContentSize would clip the soft shadow square.

@@ -52,6 +52,7 @@ import com.yaz.contacts.feature.main.SetupStep
 import com.yaz.contacts.feature.main.SetupZone
 import com.yaz.contacts.feature.main.rememberSetup
 import com.yaz.contacts.ui.component.BoldButton
+import com.yaz.contacts.ui.component.CARD_CONTENT_START
 import com.yaz.contacts.ui.component.EmptyZone
 import com.yaz.contacts.ui.component.softBottomEdge
 import com.yaz.contacts.ui.component.FloatingFrame
@@ -176,7 +177,7 @@ fun ChooseScreen(
                     "Someone already saved",
                     style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.widthIn(max = LineWidth).fillMaxWidth().padding(start = 14.dp, top = 18.dp, bottom = 2.dp)
+                    modifier = Modifier.widthIn(max = LineWidth).fillMaxWidth().padding(start = CARD_CONTENT_START, top = 18.dp, bottom = 2.dp)
                 )
             }
             when {
