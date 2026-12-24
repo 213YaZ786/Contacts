@@ -123,24 +123,29 @@ object PersonColours {
 }
 
 /**
- * [content] in the person's colours ([seed]), ground and glass included;
- * as is when there is none.
+ * [content] in the person's colours ([seed]), ground and glass included; in the window's own when there is none.
+ * [content] stands at one place whatever the seed, so the page keeps its scroll and its animations when the colour
+ * arrives or is chosen: MaterialTheme is always given a colorScheme, the current one when there is no seed, and its
+ * typography and shapes are the ones around it, as its parameters' own defaults are.
+ * https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/MaterialTheme.kt#MaterialTheme
+ * not ported: MaterialTheme, Values, equals, hashCode, toString, rememberTextSelectionColors, MaterialExpressiveTheme
+ * (platform: the library's own, called as it is)
  */
 @Composable
 fun PersonTheme(seed: Color?, content: @Composable () -> Unit) {
-    if (seed == null) {
-        content()
-        return
-    }
-    val base = MaterialTheme.colorScheme
-    val scheme = remember(seed, base) { PersonColours.scheme(seed, base) }
+    val colorScheme = MaterialTheme.colorScheme
+    val scheme = remember(seed, colorScheme) { if (seed == null) colorScheme else PersonColours.scheme(seed, colorScheme) }
     MaterialTheme(colorScheme = scheme, typography = MaterialTheme.typography, shapes = MaterialTheme.shapes) {
         // The window's quiet glass kept on the person's colours, as Dialer's Poster keeps it:
         // https://github.com/213YaZ786/Dialer/blob/main/app/src/main/java/com/yaz/dialer/feature/call/Poster.kt
         val outer = LocalGlass.current
-        val look = rememberGlassLook(scheme, outer != null, quiet = outer?.quiet ?: false)
-        CompositionLocalProvider(LocalGlass provides look, LocalContentColor provides scheme.onBackground) {
-            Box(Modifier.fillMaxSize().glassGround(look, scheme.background)) { content() }
+        val own = rememberGlassLook(scheme, outer != null, quiet = outer?.quiet ?: false)
+        val look = if (seed == null) outer else own
+        val contentColor = if (seed == null) LocalContentColor.current else scheme.onBackground
+        // With no colour of theirs the window's ground is already under the page: none is drawn over it.
+        val ground = if (seed == null) Modifier else Modifier.glassGround(look, scheme.background)
+        CompositionLocalProvider(LocalGlass provides look, LocalContentColor provides contentColor) {
+            Box(Modifier.fillMaxSize().then(ground)) { content() }
         }
     }
 }
