@@ -559,8 +559,8 @@ class ContactStore(private val context: Context, private val scope: CoroutineSco
      * AOSP's loadAggregationSuggestions: the ids Android suggests for [uri], then those contacts' rows, off the main
      * thread. The model drops an answer once a newer name waits: here the caller's coroutine is cancelled then. Each
      * contact once, as its row shows it (name, face, colour), in the order of the model's data query; private people are
-     * not in Android's store, so never suggested. The model keeps the rows of one account only, those it can join; here
-     * the tap opens the person's own editor, whatever their account.
+     * not in Android's store, so never suggested. The model keeps only the raw contacts of the account being edited;
+     * here the tap opens the person's own editor, whatever their account.
      * https://raw.githubusercontent.com/LineageOS/android_packages_apps_Contacts/lineage-24.0/src/com/android/contacts/editor/AggregationSuggestionEngine.java#loadAggregationSuggestions
      */
     suspend fun loadAggregationSuggestions(uri: Uri): List<Contact> = withContext(Dispatchers.IO) {

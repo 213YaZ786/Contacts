@@ -66,7 +66,6 @@ import org.robolectric.annotation.GraphicsMode
  * The last call and the last message on a person's page, with Dialer's and SMS's people doors a fake provider under
  * their authority, their packages signed with our key, and the setting turned one way then the other, its effect read
  * where the user meets it. Written as SettingsBothWaysTest turns a setting and reads the screens.
- * https://github.com/213YaZ786/Contacts/blob/main/app/src/test/java/com/yaz/contacts/screenshot/SettingsBothWaysTest.kt#L84-L163
  * not ported: closeTheLock, list, lastNameFirst, sortOrder, shownAccounts, onlyWithNumbers
  * (in app/src/test/java/com/yaz/contacts/screenshot/SettingsBothWaysTest.kt#SettingsBothWaysTest)
  */

@@ -157,8 +157,6 @@ class LongPressMenuScreenshotTest : ScreenshotBase() {
     }
 
     // A date's menu, with "Remind me every year", taken as fieldRow and fieldRowEdge above.
-    // https://github.com/213YaZ786/Contacts/blob/main/app/src/test/java/com/yaz/contacts/screenshot/LongPressMenuScreenshotTest.kt#fieldRow
-    // https://github.com/213YaZ786/Contacts/blob/main/app/src/test/java/com/yaz/contacts/screenshot/LongPressMenuScreenshotTest.kt#fieldRowEdge
     private fun holdBirthday() = hold(Dates.spoken(Dates.parse("1990-03-12")!!))
 
     @Test

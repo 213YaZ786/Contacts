@@ -138,8 +138,8 @@ private const val REQUEST_CROP_PHOTO = 2
 
 /**
  * AOSP's AttachPhotoActivity: a picture another app gives ("Use as", ACTION_ATTACH_DATA) becomes a contact's photo.
- * As its onCreate, a contact is picked first, from those that can be changed; as its onActivityResult, the picture is
- * then cropped, the contact loaded and saved. Leaving the pick or the crop ends it with nothing written; a picture that
+ * As its onCreate, a contact is picked first (here only from those that can be changed, the model taking any); as its
+ * onActivityResult, the picture is then cropped, the contact loaded and saved. Leaving the pick or the crop ends it with nothing written; a picture that
  * cannot be read, or a save that fails, is said on the page.
  * https://raw.githubusercontent.com/LineageOS/android_packages_apps_Contacts/lineage-24.0/src/com/android/contacts/activities/AttachPhotoActivity.java#onCreate
  * https://raw.githubusercontent.com/LineageOS/android_packages_apps_Contacts/lineage-24.0/src/com/android/contacts/activities/AttachPhotoActivity.java#onActivityResult

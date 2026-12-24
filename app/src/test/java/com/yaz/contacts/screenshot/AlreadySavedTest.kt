@@ -69,8 +69,7 @@ import org.robolectric.util.ReflectionHelpers
 /**
  * The people already saved, offered while a new contact is typed (AOSP's AggregationSuggestionEngine), on the real
  * editor over a stand-in contacts store that notes what is asked and written. The provider and the clock moved by hand
- * are EditorFormTest's.
- * https://github.com/213YaZ786/Contacts/blob/main/app/src/test/java/com/yaz/contacts/screenshot/EditorFormTest.kt
+ * are as EditorFormTest's.
  */
 @RunWith(AndroidJUnit4::class)
 @Config(application = android.app.Application::class, sdk = [36], qualifiers = "w411dp-h914dp-420dpi")
@@ -118,7 +117,6 @@ class AlreadySavedTest : ScreenshotBase() {
         }
 
         // As AttachPhotoTest's stand-in takes a photo.
-        // https://github.com/213YaZ786/Contacts/blob/main/app/src/test/java/com/yaz/contacts/screenshot/EditorFormTest.kt
         override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
             opened += uri.path.orEmpty()
             val file = File(context!!.cacheDir, "display_photo").apply { delete() }
@@ -277,7 +275,7 @@ class AlreadySavedTest : ScreenshotBase() {
         type("First name", "Ada")
         until { shows("Already saved") }
         tap("Ada Lovelace")
-        assertTrue(shows("Edit Ada Lovelace?") && shows("What you typed is added"))
+        assertTrue(shows("Edit Ada Lovelace?") && shows("Their name, work and nickname stay. Another account's labels are left out"))
         compose.onNode(hasText("Cancel") and hasAnyAncestor(isDialog())).performSemanticsAction(SemanticsActions.OnClick)
         linger()
         assertTrue("The dialog stayed", !shows("Edit Ada Lovelace?"))
@@ -287,7 +285,6 @@ class AlreadySavedTest : ScreenshotBase() {
     }
 
     // Ready pictures are chosen as EditorFormTest's chooseReadyPicture does.
-    // https://github.com/213YaZ786/Contacts/blob/main/app/src/test/java/com/yaz/contacts/screenshot/EditorFormTest.kt#chooseReadyPicture
     @Test
     fun theChosenPhotoGoesToThatPerson() {
         draw { ContactsApp(Routes.edit(), finish = {}) }
@@ -323,7 +320,6 @@ class AlreadySavedTest : ScreenshotBase() {
 
     // A new contact of a Google account given its label "Family", then left for Ada and saved; the labels given to the
     // store as EditorFormTest's groups does.
-    // https://github.com/213YaZ786/Contacts/blob/main/app/src/test/java/com/yaz/contacts/screenshot/EditorFormTest.kt#groups
     private fun labelledThenSaved() {
         ShadowContentResolver.setSyncAdapterTypes(arrayOf(SyncAdapterType(ContactsContract.AUTHORITY, "com.google", true, true)))
         saved.newType = "com.google"
@@ -382,8 +378,7 @@ class AlreadySavedTest : ScreenshotBase() {
             EditorScreen(contactId = null, prefill = Details(name = Name(given = "Ada")), onClose = {}, onSaved = {})
         }
         // The new picture composed first (the one before still says "Already saved"), then the rows waited for and given
-        // the time to grow to their full height, with EditorFormTest's settle and until.
-        // https://github.com/213YaZ786/Contacts/blob/main/app/src/test/java/com/yaz/contacts/screenshot/EditorFormTest.kt#until
+        // the time to grow to their full height, with settle and until as EditorFormTest's.
         val offered = {
             settle()
             until { shows("Already saved") }
@@ -394,7 +389,6 @@ class AlreadySavedTest : ScreenshotBase() {
     }
 
     // The dialog, in its own window, taken as ScreenshotBase's capture takes a window.
-    // https://github.com/213YaZ786/Contacts/blob/main/app/src/test/java/com/yaz/contacts/screenshot/ScreenshotBase.kt#capture
     @Test
     fun editSuggested() {
         val body: @Composable () -> Unit = {

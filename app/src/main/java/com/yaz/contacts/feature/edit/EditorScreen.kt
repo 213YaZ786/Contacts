@@ -607,7 +607,7 @@ private fun SuggestionEditConfirmationDialog(openDialog: MutableState<Pair<Long,
     ZoneAlertDialog(
         onDismissRequest = { openDialog.value = null },
         title = { Text(text = "Edit $name?") },
-        text = { Text(text = "What you typed is added") },
+        text = { Text(text = "Their name, work and nickname stay. Another account's labels are left out") },
         confirmButton = {
             BoldButton(filled = true, onClick = {
                 openDialog.value = null
@@ -707,8 +707,38 @@ private fun withoutLocked(d: Details): Details {
 }
 
 /**
+ * AOSP's parseValues for a kind of many entries: check for duplicates, and add each of [values] that [entries] does not
+ * hold by then.
+ * https://raw.githubusercontent.com/LineageOS/android_packages_apps_Contacts/lineage-24.0/src/com/android/contacts/model/RawContactModifier.java#L677-L784
+ */
+private fun <T> parseValues(entries: List<T>, values: List<T>, areEqual: (T, T) -> Boolean): List<T> {
+    var state = entries
+    for (entry in values) {
+        var addEntry = true
+        for (delta in state) {
+            if (areEqual(delta, entry)) {
+                addEntry = false
+                break
+            }
+        }
+        if (addEntry) state = state + entry
+    }
+    return state
+}
+
+/**
+ * AOSP's areEqual on a row of a label and a value: every field the same, the type too, a date being a birthday or an
+ * anniversary, a relation a spouse or a parent.
+ * https://raw.githubusercontent.com/LineageOS/android_packages_apps_Contacts/lineage-24.0/src/com/android/contacts/model/RawContactModifier.java#L499-L511
+ */
+private fun areEqual(values1: Labelled, values2: Labelled): Boolean =
+    values1.value == values2.value && values1.kind == values2.kind && values1.custom.orEmpty() == values2.custom.orEmpty()
+
+/**
  * What another app gave, added to a contact: its name only when the contact
- * has none, its numbers and addresses only when not there already.
+ * has none, its numbers, addresses and other entries only when not there
+ * already, its note after the contact's own, as AOSP's parseValues.
+ * https://raw.githubusercontent.com/LineageOS/android_packages_apps_Contacts/lineage-24.0/src/com/android/contacts/model/RawContactModifier.java#L677-L784
  */
 fun merge(base: Details, add: Details?): Details {
     add ?: return base
@@ -717,17 +747,21 @@ fun merge(base: Details, add: Details?): Details {
         name = if (base.name.isEmpty) add.name else base.name,
         organization = if (base.organization.isEmpty) add.organization else base.organization,
         nickname = base.nickname ?: add.nickname,
-        note = base.note ?: add.note,
+        // Note is most likely to contain large amounts of text that we don't want to drop on the ground.
+        note = base.note?.let { delta -> delta.copy(value = listOfNotNull(delta.value, add.note?.value).filter { it.isNotBlank() }.joinToString("\n")) } ?: add.note,
         groups = base.groups + add.groups,
         look =if (base.look.pronouns.isEmpty()) base.look.copy(pronouns = add.look.pronouns) else base.look,
-        phones = base.phones + add.phones.filter { p -> base.phones.none { digits(it.value) == digits(p.value) } },
-        emails = base.emails + add.emails.filter { e -> base.emails.none { it.value.equals(e.value, true) } },
-        addresses = base.addresses + add.addresses,
-        websites = base.websites + add.websites.filter { w -> base.websites.none { it.value == w.value } },
-        events = base.events + add.events,
-        relations = base.relations + add.relations,
-        messengers = base.messengers + add.messengers,
-        sips = base.sips + add.sips
+        // Check for duplicates.
+        phones = parseValues(base.phones, add.phones) { delta, entry -> digits(delta.value) == digits(entry.value) },
+        emails = parseValues(base.emails, add.emails) { delta, entry -> delta.value.equals(entry.value, true) },
+        addresses = parseValues(base.addresses, add.addresses) { delta, entry ->
+            delta.copy(rowId = 0, rawId = 0, kind = 0, custom = null) == entry.copy(rowId = 0, rawId = 0, kind = 0, custom = null)
+        },
+        websites = parseValues(base.websites, add.websites) { delta, entry -> delta.value == entry.value },
+        events = parseValues(base.events, add.events, ::areEqual),
+        relations = parseValues(base.relations, add.relations, ::areEqual),
+        messengers = parseValues(base.messengers, add.messengers, ::areEqual),
+        sips = parseValues(base.sips, add.sips) { delta, entry -> delta.value == entry.value }
     )
 }
 

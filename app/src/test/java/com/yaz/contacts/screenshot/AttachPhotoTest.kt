@@ -58,7 +58,6 @@ import org.robolectric.shadows.ShadowContentResolver
  * bound as Robolectric's test of real bound services stubs one (bindService_stubbedBinder_takesPrecedence).
  * https://raw.githubusercontent.com/robolectric/robolectric/master/robolectric/src/test/java/org/robolectric/shadows/RealBoundServicesTest.java
  * The stand-in provider as EditorFormTest's, registered with Robolectric.setupContentProvider.
- * https://github.com/213YaZ786/Contacts/blob/main/app/src/test/java/com/yaz/contacts/screenshot/EditorFormTest.kt
  */
 @RunWith(AndroidJUnit4::class)
 @Config(application = android.app.Application::class, sdk = [36], qualifiers = "w411dp-h914dp-420dpi")
@@ -289,7 +288,6 @@ class AttachPhotoTest : ScreenshotBase() {
     }
 
     // What the decoder process answers to one call, made as SafeImages' raw makes it, the picture a file of its own.
-    // https://raw.githubusercontent.com/213YaZ786/Contacts/main/app/src/main/java/com/yaz/contacts/core/security/SafeImages.kt#raw
     private fun answers(bytes: ByteArray): Int {
         val decoder = Robolectric.setupService(DecoderService::class.java).onBind(Intent())
         val file = File(compose.activity.cacheDir, "asked").apply { writeBytes(bytes) }

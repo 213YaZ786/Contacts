@@ -1097,10 +1097,8 @@ private fun Elsewhere(d: Details, onDelete: () -> Unit, onSeparate: () -> Unit, 
         if (!android.provider.ContactsContract.isProfileId(d.id)) PhoneNumberInteraction(d)
         val accent = MaterialTheme.colorScheme.primary.toArgb()
         val haptics = rememberHaptics()
-        // On the home screen: their page, a call or a message, which number asked as the page's own tiles ask it (the
-        // Actions' choosing and numbers, its dialog of choices now the kit's ChoiceDialog). Without a number there is
-        // only their page: pinned at once.
-        // https://github.com/213YaZ786/Contacts/blob/main/app/src/main/java/com/yaz/contacts/feature/contact/ContactScreen.kt#Actions
+        // On the home screen, the model's three shortcuts: contact, direct dial, direct message.
+        // https://raw.githubusercontent.com/LineageOS/android_packages_apps_Contacts/lineage-24.0/src/com/android/contacts/activities/ContactSelectionActivity.java#configureListFragment
         var adding by remember { mutableStateOf(false) }
         var choosing by remember { mutableStateOf<String?>(null) }
         // What to pin, "page", "call" or "message" ("dial" when calls are refused), and the number.

@@ -93,7 +93,6 @@ import org.robolectric.shadows.ShadowToast
  * anniversaries in For you's week. Written as LongPressMenuTest writes the page's tests (the real pages drawn in
  * ScreenshotBase's frame, rows held as a finger does, the menu's and dialog's rows found in their own window), the
  * pinned shortcut read back from ShortcutManager.
- * https://github.com/213YaZ786/Contacts/blob/main/app/src/test/java/com/yaz/contacts/screenshot/LongPressMenuTest.kt#LongPressMenuTest
  * not ported: favorites, favoriteCardOpensThePersonsMenu, aSecondNumberCanBecomeTheDefault,
  * theDefaultNumberCanBeCleared, anEmailSendsAndCopies, anAddressOpensInMapsAndCopies, aNoteOnlyCopies,
  * aTapOpensNoMenu (in app/src/test/java/com/yaz/contacts/screenshot/LongPressMenuTest.kt#LongPressMenuTest)
@@ -297,8 +296,6 @@ class HomeScreenAndDatesTest : ScreenshotBase() {
     }
 
     // The choices over the page, drawn as LongPressMenuScreenshotTest draws a menu (a dialog is a window of its own).
-    // https://github.com/213YaZ786/Contacts/blob/main/app/src/test/java/com/yaz/contacts/screenshot/LongPressMenuScreenshotTest.kt#fieldRow
-    // https://github.com/213YaZ786/Contacts/blob/main/app/src/test/java/com/yaz/contacts/screenshot/LongPressMenuScreenshotTest.kt#fieldRowEdge
     @Test
     fun addToTheHomeScreenPictures() {
         messagingApp()
