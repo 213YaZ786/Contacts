@@ -61,6 +61,7 @@ import com.yaz.contacts.ui.component.QuietButton
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -97,6 +98,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import com.yaz.contacts.core.contacts.Account
 import com.yaz.contacts.core.contacts.Address
@@ -882,8 +884,12 @@ private fun Input(
     // As AOSP's fields: capitals on the words of names and the sentences of notes, Next on a line of its own.
     // https://raw.githubusercontent.com/LineageOS/android_packages_apps_Contacts/lineage-24.0/src/com/android/contacts/model/account/BaseAccountType.java#L63-L85
     // https://raw.githubusercontent.com/LineageOS/android_packages_apps_Contacts/lineage-24.0/src/com/android/contacts/editor/TextFieldsEditorView.java#L314-L337
+    // Free text takes its direction from its own first strong letter; a number, an email or a link keeps the page's.
+    // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/ui/ui-text/src/commonMain/kotlin/androidx/compose/ui/text/style/TextDirection.kt#Content
+    val style = LocalTextStyle.current
     OutlinedTextField(
         value = value,
+        textStyle = if (keyboard == KeyboardType.Text) style.copy(textDirection = TextDirection.Content) else style,
         onValueChange = { onChange(filter(it, value, max)) },
         label = { Text(label) },
         singleLine = single,

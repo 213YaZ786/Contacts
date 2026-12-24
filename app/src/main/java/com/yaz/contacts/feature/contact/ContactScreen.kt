@@ -75,6 +75,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import com.yaz.contacts.core.contacts.Account
 import com.yaz.contacts.core.contacts.Dates
@@ -877,7 +878,7 @@ internal fun Fields(d: Details, onDefault: ((EntryContextMenuInfo, Boolean) -> U
     if (d.addresses.isNotEmpty()) InfoZone("Address") {
         d.addresses.forEach { a ->
             val label = Field.POSTAL.label(res, a.kind, a.custom)
-            InfoRow(AppIcons.Place, a.lines, label, onClick = { Reach.map(context, a.lines) }, menu = menuOf(a.lines, label, actions = listOf(
+            InfoRow(AppIcons.Place, a.lines, label, freeText = true, onClick = { Reach.map(context, a.lines) }, menu = menuOf(a.lines, label, actions = listOf(
                 PillItem(AppIcons.Place, "Open in maps", PillMotion.BOUNCE) { Reach.map(context, a.lines) }
             )))
         }
@@ -923,7 +924,7 @@ internal fun Fields(d: Details, onDefault: ((EntryContextMenuInfo, Boolean) -> U
         d.websites.forEach { w -> InfoRow(AppIcons.Link, w.value, Field.WEBSITE.label(res, w.kind, w.custom), onClick = { Reach.web(context, w.value) }, menu = menuOf(w.value, Field.WEBSITE.label(res, w.kind, w.custom))) }
     }
     if (d.relations.isNotEmpty()) InfoZone("Relationships") {
-        d.relations.forEach { r -> InfoRow(AppIcons.Group, r.value, Field.RELATION.label(res, r.kind, r.custom), onClick = null, menu = menuOf(r.value, Field.RELATION.label(res, r.kind, r.custom))) }
+        d.relations.forEach { r -> InfoRow(AppIcons.Group, r.value, Field.RELATION.label(res, r.kind, r.custom), freeText = true, onClick = null, menu = menuOf(r.value, Field.RELATION.label(res, r.kind, r.custom))) }
     }
     if (d.messengers.isNotEmpty() || d.sips.isNotEmpty()) InfoZone("Chat") {
         d.messengers.forEach { m -> InfoRow(AppIcons.Message, m.value, m.custom?.takeIf { it.isNotBlank() } ?: "Chat", onClick = null, menu = menuOf(m.value, m.custom?.takeIf { it.isNotBlank() } ?: "Chat")) }
@@ -934,7 +935,7 @@ internal fun Fields(d: Details, onDefault: ((EntryContextMenuInfo, Boolean) -> U
             InfoRow(AppIcons.Link, o.label, o.app.takeIf { it.isNotBlank() && it != o.label }, onClick = { Reach.other(context, o.rowId, o.mimetype) })
         }
     }
-    d.note?.value?.let { note -> InfoZone("Notes") { InfoRow(AppIcons.Edit, note, null, onClick = null, menu = menuOf(note, "Notes")) } }
+    d.note?.value?.let { note -> InfoZone("Notes") { InfoRow(AppIcons.Edit, note, null, freeText = true, onClick = null, menu = menuOf(note, "Notes")) } }
     val store: ContactStore = koinInject()
     val groups by store.groups.collectAsState()
     val mine = groups.filter { it.id in d.groups }
@@ -1210,6 +1211,10 @@ fun InfoZone(title: String, content: @Composable ColumnScope.() -> Unit) {
  * One value: a tap does what it is for, a long press opens [menu], the row's long press menu (requests.md point 6), the
  * row lifted over the blurred page as the list's line is: the kit's PillMenu tracker on the row, its open() on the long
  * press. The lifted row takes a container of its own while the menu is open, so its words stand on the blur.
+ * [freeText] is a value someone wrote (a note, an address, a name): it takes its direction from its own first strong
+ * letter and the row's width, so a right-to-left one starts at the right. A number, an address of the net or a word of
+ * ours keeps the page's direction.
+ * https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/ui/ui-text/src/commonMain/kotlin/androidx/compose/ui/text/style/TextDirection.kt#Content
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -1220,7 +1225,8 @@ fun InfoRow(
     onClick: (() -> Unit)?,
     menu: List<PillItem>? = null,
     tint: Color? = null,
-    trailing: (@Composable () -> Unit)? = null
+    trailing: (@Composable () -> Unit)? = null,
+    freeText: Boolean = false
 ) {
     val haptics = rememberHaptics()
     val held = rememberPillMenu()
@@ -1248,7 +1254,13 @@ fun InfoRow(
     ) {
         Icon(icon, null, tint = tint ?: MaterialTheme.colorScheme.primary)
         Column(Modifier.weight(1f).padding(start = 16.dp)) {
-            Text(value, style = MaterialTheme.typography.bodyLarge, color = tint ?: MaterialTheme.colorScheme.onSurface)
+            val style = MaterialTheme.typography.bodyLarge
+            Text(
+                value,
+                modifier = if (freeText) Modifier.fillMaxWidth() else Modifier,
+                style = if (freeText) style.copy(textDirection = TextDirection.Content) else style,
+                color = tint ?: MaterialTheme.colorScheme.onSurface
+            )
             label?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
         trailing?.invoke()

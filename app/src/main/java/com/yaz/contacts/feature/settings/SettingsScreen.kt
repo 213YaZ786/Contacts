@@ -1,7 +1,10 @@
 package com.yaz.contacts.feature.settings
 
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.hardware.biometrics.BiometricManager
+import android.provider.Settings
 import android.telecom.TelecomManager
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -43,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ProcessLifecycleOwner
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.yaz.contacts.BuildConfig
 import com.yaz.contacts.core.contacts.SortOrder
 import com.yaz.contacts.core.update.StoreLink
@@ -88,7 +92,7 @@ private val SECTIONS = listOf(CONTACTS, PRIVACY, APPEARANCE, ABOUT)
 /**
  * A section's tiles: the switches first, then what opens something. About alone starts with Guide, then the update
  * source switch. A tile that another setting shows or hides (Pure black, Updates) comes last, so the ones before it
- * never move under the finger. Ported from Frontr's sectionTiles
+ * never move under the finger. The lock comes first, the switch or the tile that stands for it. Ported from Frontr's sectionTiles
  * https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/settings/SettingsScreen.kt#sectionTiles
  */
 private fun sectionTiles(
@@ -99,7 +103,7 @@ private fun sectionTiles(
     val all =
         if (which == ABOUT) actions[which].orEmpty().take(1) + tiles[which].orEmpty() + actions[which].orEmpty().drop(1)
         else tiles[which].orEmpty() + actions[which].orEmpty()
-    return all.sortedBy { it.id == "black" || it.id == "updates" }
+    return all.sortedBy { if (it.id == "lock") 0 else if (it.id == "black" || it.id == "updates") 2 else 1 }
 }
 
 /**
@@ -139,7 +143,12 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = koinViewMo
 
     val store: ContactStore = koinInject()
     val accounts = remember { store.accounts() }
-    val canLock = remember { com.yaz.contacts.core.security.AppLock.possible(context) }
+    // Read again when the page is resumed: a screen lock can be set on Android's page meanwhile.
+    var canLock by remember { mutableStateOf(com.yaz.contacts.core.security.AppLock.possible(context)) }
+    LifecycleResumeEffect(Unit) {
+        canLock = com.yaz.contacts.core.security.AppLock.possible(context)
+        onPauseOrDispose {}
+    }
     // Store can be installed while the app is away, so both are read again when the app comes back.
     // https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/settings/SettingsScreen.kt#SettingsScreen
     var present by remember { mutableStateOf(StoreLink.present(context)) }
@@ -181,12 +190,12 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = koinViewMo
                 checked = settings.lastTalks, onChange = { on -> viewModel.store.update { it.copy(lastTalks = on) } }
             )
         ),
-        PRIVACY to listOf(
-            SettingsSwitchTile(
+        PRIVACY to listOfNotNull(
+            if (canLock) SettingsSwitchTile(
                 id = "lock", name = "Lock Contacts", title = "Lock Contacts", icon = AppIcons.Lock,
-                summary = if (canLock) "Fingerprint, face or PIN" else "Needs a screen lock",
-                checked = settings.lock && canLock, enabled = canLock, onChange = viewModel::setLock
-            ),
+                summary = "Fingerprint, face or PIN",
+                checked = settings.lock, onChange = viewModel::setLock
+            ) else null,
             SettingsSwitchTile(
                 id = "recents", name = "Hide in recents", title = "Hide in recents", icon = AppIcons.Hidden,
                 summary = "Blank preview in recent apps",
@@ -271,6 +280,12 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = koinViewMo
             )
         ),
         PRIVACY to listOfNotNull(
+            if (!canLock) SettingsActionTile(
+                // The kit leaves a disabled switch out: without a screen lock the tile opens Android's page to set one.
+                id = "lock", name = "Lock Contacts", title = "Lock Contacts", icon = AppIcons.Lock,
+                value = "Needs a screen lock", summary = "Needs a screen lock",
+                onClick = { setScreenLock(context) }
+            ) else null,
             if (settings.lock) SettingsActionTile(
                 id = "lockAfter", name = "Lock again", title = "Lock again", icon = AppIcons.History,
                 value = lockAfter, summary = lockAfter,
@@ -495,6 +510,24 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = koinViewMo
             onDismiss = { dialog = OpenDialog.NONE }
         )
         OpenDialog.NONE -> Unit
+    }
+}
+
+// Android's recipe when no credential is enrolled: its own page to create one, asked for what the app's lock accepts
+// (AppLock), then canAuthenticate is read again when the page is resumed. The security settings where a phone has no
+// such page.
+// https://developer.android.com/identity/sign-in/biometric-auth#BIOMETRIC_ERROR_NONE_ENROLLED
+private fun setScreenLock(context: Context) {
+    val enrollIntent = Intent(Settings.ACTION_BIOMETRIC_ENROLL).apply {
+        putExtra(
+            Settings.EXTRA_BIOMETRIC_AUTHENTICATORS_ALLOWED,
+            BiometricManager.Authenticators.BIOMETRIC_STRONG or BiometricManager.Authenticators.DEVICE_CREDENTIAL
+        )
+    }
+    try {
+        context.startActivity(enrollIntent)
+    } catch (e: ActivityNotFoundException) {
+        context.startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS))
     }
 }
 
