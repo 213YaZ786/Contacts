@@ -17,6 +17,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import com.yaz.contacts.data.settings.SettingsStore
 import com.yaz.contacts.data.settings.ThemeMode
+import com.yaz.contacts.ui.component.LocalLeftHanded
+import com.yaz.contacts.ui.component.OneHandedMode
 import com.yaz.contacts.ui.glass.LocalGlass
 import com.yaz.contacts.ui.glass.glassGround
 import com.yaz.contacts.ui.glass.rememberGlassLook
@@ -50,9 +52,19 @@ fun ComponentActivity.AppSurface(content: @Composable () -> Unit) {
     AppTheme(darkTheme = dark, pureBlack = settings.pureBlack, textScale = settings.textScale) {
         // Quiet glass, as SMS's AppSurface: the long press menu's pane (dialogGlass) for every pane (the user, 2026-11-01).
         val look = rememberGlassLook(MaterialTheme.colorScheme, settings.glass, quiet = true)
+        // Left-handed: the side the thumb's buttons sit on, read by every screen under this frame, its dialogs and
+        // menus too (their windows inherit it), as FlorisBoard's ImeUi reads prefs.keyboard.oneHandedMode over its
+        // keyboard. Every activity of the app draws in this frame. The layout direction stays the system's.
+        // https://raw.githubusercontent.com/florisboard/florisboard/v0.5.2/app/src/main/kotlin/dev/patrickgold/florisboard/FlorisImeService.kt#ImeUi
+        // not ported: ImeUi's keyboard, IME window, OneHandedPanel and its scale factor (platform: an app, no keyboard)
+        val oneHandedMode = settings.oneHandedMode
         // Text and icons take the theme's colour in every window: without it
         // Compose draws them black, unreadable on a dark ground.
-        CompositionLocalProvider(LocalGlass provides look, LocalContentColor provides MaterialTheme.colorScheme.onBackground) {
+        CompositionLocalProvider(
+            LocalGlass provides look,
+            LocalContentColor provides MaterialTheme.colorScheme.onBackground,
+            LocalLeftHanded provides (oneHandedMode == OneHandedMode.START)
+        ) {
             Box(Modifier.fillMaxSize().glassGround(look, MaterialTheme.colorScheme.background)) {
                 content()
             }

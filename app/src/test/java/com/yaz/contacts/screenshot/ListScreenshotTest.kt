@@ -28,9 +28,12 @@ class ListScreenshotTest : ScreenshotBase() {
         shadowOf(compose.activity.application).grantPermissions(Manifest.permission.READ_CONTACTS, Manifest.permission.WRITE_CONTACTS)
     }
 
-    // The dock's items are icons named for TalkBack.
+    // The dock's items are icons named for TalkBack. For you comes once its loader delivered, off the main thread and
+    // unseen by waitForIdle: waited for, as Compose's testing guide waits on work outside composition.
+    // https://developer.android.com/develop/ui/compose/testing/synchronization
     private fun tab(name: String?) = {
         if (name != null) compose.onAllNodesWithContentDescription(name).onFirst().performClick()
+        if (name == "For you") compose.waitUntil(5_000) { org.koin.core.context.GlobalContext.get().get<com.yaz.contacts.feature.list.FavoritesAndContactsLoader>().loaded.value != null }
     }
 
     private fun list(name: String, people: List<Contact>?, tab: String? = null, plain: Boolean = false) {

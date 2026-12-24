@@ -418,6 +418,8 @@ class MaterialSizesTest : ScreenshotBase() {
             name = "com.yaz.dialer.core.people.PeopleDoor"
         })
         Robolectric.setupContentProvider(Calls::class.java, "com.yaz.dialer.people")
+        // The sections show what For you's loader delivered, one pass before the page is set.
+        kotlinx.coroutines.runBlocking { org.koin.core.context.GlobalContext.get().get<com.yaz.contacts.feature.list.FavoritesAndContactsLoader>().loadInBackground(listOf(People.company.copy(look = Look(every = 1)))) }
         show {
             Column(Modifier.width(400.dp)) {
                 BirthdayCardShown(listOf(Triple(People.rawNumber, 0L, null)), {})

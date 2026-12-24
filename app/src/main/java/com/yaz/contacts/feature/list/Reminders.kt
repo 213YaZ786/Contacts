@@ -1,5 +1,7 @@
 package com.yaz.contacts.feature.list
 
+import android.content.Context
+import android.database.sqlite.SQLiteException
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -14,7 +16,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -23,6 +24,7 @@ import com.yaz.contacts.core.contacts.Contact
 import com.yaz.contacts.core.dial.Numbers
 import com.yaz.contacts.core.handoff.Reach
 import com.yaz.contacts.core.handoff.Talks
+import com.yaz.contacts.data.contacts.ContactStore
 import com.yaz.contacts.data.settings.SettingsStore
 import com.yaz.contacts.feature.common.LineWidth
 import com.yaz.contacts.ui.component.ContactAvatar
@@ -30,7 +32,58 @@ import com.yaz.contacts.ui.component.ZoneSurface
 import com.yaz.contacts.ui.component.rememberHaptics
 import com.yaz.contacts.ui.icon.AppIcons
 import com.yaz.contacts.ui.theme.AnswerGreen
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.withContext
 import org.koin.compose.koinInject
+
+/**
+ * For you's sections read together in one background pass and delivered once, as LineageOS Contacts' loader merges its
+ * favorites with its contacts; the last delivery is kept while the app is open, so the tab comes back whole, and a later
+ * change of the contacts delivers a new one.
+ * https://raw.githubusercontent.com/LineageOS/android_packages_apps_Contacts/lineage-24.0/src/com/android/contacts/list/FavoritesAndContactsLoader.java#loadInBackground
+ * not ported: mLoadFavorites (platform: For you always shows its sections)
+ * not ported: MergeCursor (platform: no cursor crosses here)
+ * not ported: getExtras (platform: no cursor crosses here)
+ * not ported: extras (platform: no cursor crosses here)
+ */
+class FavoritesAndContactsLoader(private val context: Context, private val store: ContactStore) {
+    private val _loaded = MutableStateFlow<Triple<Contact?, Map<Long, Long>, List<Pair<String, Int>>>?>(null)
+    /** The user's card, when each person was last talked with, the numbers talked with often; null until first loaded. */
+    val loaded: StateFlow<Triple<Contact?, Map<Long, Long>, List<Pair<String, Int>>>?> = _loaded.asStateFlow()
+
+    // Delivered on the caller's side of the pass: a pass given up (its page left) delivers nothing, as a loader's
+    // cancelled load.
+    suspend fun loadInBackground(people: List<Contact>) {
+        _loaded.value = withContext(Dispatchers.IO) {
+            val favorites = loadFavoritesContacts()
+            Triple(favorites.first, loadContacts(people), favorites.second)
+        }
+    }
+
+    private suspend fun loadContacts(people: List<Contact>): Map<Long, Long> {
+        val lastTalk = HashMap<Long, Long>()
+        // Ignore NPEs, SQLiteExceptions and SecurityExceptions thrown by providers
+        try {
+            val pairs = people.flatMap { c -> c.phones.map { c.id to it } }
+            pairs.chunked(500).forEach { chunk ->
+                val at = Talks.last(context, chunk.map { it.second }) ?: return@forEach
+                chunk.forEachIndexed { i, (id, _) -> if (at[i] > (lastTalk[id] ?: 0L)) lastTalk[id] = at[i] }
+            }
+        } catch (e: NullPointerException) {
+            lastTalk.clear()
+        } catch (e: SQLiteException) {
+            lastTalk.clear()
+        } catch (e: SecurityException) {
+            lastTalk.clear()
+        }
+        return lastTalk
+    }
+
+    private suspend fun loadFavoritesContacts() = store.me() to Talks.frequent(context)
+}
 
 /**
  * People the user wants to keep in touch with and has not called or
@@ -41,20 +94,15 @@ import org.koin.compose.koinInject
 fun KeepInTouch(people: List<Contact>, onOpen: (Long) -> Unit) {
     val context = LocalContext.current
     val haptics = rememberHaptics()
-    val watched = people.filter { (it.look?.every ?: 0) > 0 && it.phones.isNotEmpty() }
-    val due by produceState<List<Pair<Contact, Long>>>(emptyList(), watched.map { it.id }) {
-        if (watched.isEmpty()) return@produceState
-        val numbers = watched.map { it.phones }
-        val flat = numbers.flatten()
-        val at = Talks.last(context, flat) ?: return@produceState
-        var i = 0
-        val now = System.currentTimeMillis()
-        value = watched.mapIndexedNotNull { k, c ->
-            val last = numbers[k].maxOf { at.getOrElse(i++) { 0L } }
-            val every = (c.look?.every ?: 0) * 24L * 3600 * 1000
-            if (last > 0 && now - last > every) c to (now - last) / (24L * 3600 * 1000) else null
-        }.sortedByDescending { it.second }
-    }
+    val loader: FavoritesAndContactsLoader = koinInject()
+    val loaded by loader.loaded.collectAsState()
+    val lastTalk = loaded?.second.orEmpty()
+    val now = System.currentTimeMillis()
+    val due = people.filter { (it.look?.every ?: 0) > 0 && it.phones.isNotEmpty() }.mapNotNull { c ->
+        val last = lastTalk[c.id] ?: 0L
+        val every = (c.look?.every ?: 0) * 24L * 3600 * 1000
+        if (last > 0 && now - last > every) c to (now - last) / (24L * 3600 * 1000) else null
+    }.sortedByDescending { it.second }
     if (due.isEmpty()) return
     // A card on the page: Material 3's extra large corner, 28 dp (ShapeDefaults,
     // https://developer.android.com/reference/kotlin/androidx/compose/material3/ShapeDefaults).
@@ -90,8 +138,9 @@ fun TalkedOften(people: List<Contact>, onSave: (String) -> Unit) {
     val hidden by org.koin.compose.koinInject<com.yaz.contacts.data.contacts.PrivateBook>().people.collectAsState()
     val saved = (people.flatMap { c -> c.phones.map { it.filter(Char::isDigit).takeLast(9) } } +
         hidden.flatMap { p -> p.details.phones.map { it.value.filter(Char::isDigit).takeLast(9) } }).toSet()
-    val often by produceState<List<Pair<String, Int>>>(emptyList(), saved.size) { value = Talks.frequent(context) }
-    val shown = often.filter { (n, _) -> n.filter(Char::isDigit).takeLast(9) !in saved && n !in settings.notToSave }.take(5)
+    val loader: FavoritesAndContactsLoader = koinInject()
+    val loaded by loader.loaded.collectAsState()
+    val shown = loaded?.third.orEmpty().filter { (n, _) -> n.filter(Char::isDigit).takeLast(9) !in saved && n !in settings.notToSave }.take(5)
     if (shown.isEmpty()) return
     ZoneSurface(shape = ShapeDefaults.ExtraLarge, modifier = Modifier.widthIn(max = LineWidth).fillMaxWidth()) {
         Column(Modifier.padding(vertical = 6.dp)) {

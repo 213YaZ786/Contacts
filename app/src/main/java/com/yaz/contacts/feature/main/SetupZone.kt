@@ -29,6 +29,8 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.yaz.contacts.ui.component.BoldButton
+import com.yaz.contacts.ui.component.LocalLeftHanded
+import com.yaz.contacts.ui.component.OneHandedMode
 import com.yaz.contacts.ui.component.PageGutter
 
 /** What Contacts needs before it can show and keep people. */
@@ -101,9 +103,15 @@ fun SetupZone(modifier: Modifier = Modifier) {
     ) {
         // Every title in the accent (the user, 2026-10-31), as Modules' SettingsSectionTitle.
         Text(step.title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary, textAlign = TextAlign.Center)
+        // Left-handed: the step's action on the thumb's side, the refusal after it, as FlorisBoard's ImeUi lays its
+        // OneHandedPanel before or after the keyboard by OneHandedMode.
+        // https://raw.githubusercontent.com/florisboard/florisboard/v0.5.2/app/src/main/kotlin/dev/patrickgold/florisboard/FlorisImeService.kt#ImeUi
+        // not ported: ImeUi's keyboard, IME window and OneHandedPanel's weight (platform: an app, no keyboard)
+        val oneHandedMode = if (LocalLeftHanded.current) OneHandedMode.START else OneHandedMode.END
         Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (oneHandedMode == OneHandedMode.START) BoldButton(filled = true, onClick = { setup.run(step) }) { Text(step.action) }
             BoldButton(filled = false, onClick = { setup.refuse(step) }) { Text(step.refuse) }
-            BoldButton(filled = true, onClick = { setup.run(step) }) { Text(step.action) }
+            if (oneHandedMode == OneHandedMode.END) BoldButton(filled = true, onClick = { setup.run(step) }) { Text(step.action) }
         }
     }
 }

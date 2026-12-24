@@ -58,6 +58,8 @@ import com.yaz.contacts.feature.main.TabFrame
 import com.yaz.contacts.ui.component.EmptyZone
 import com.yaz.contacts.ui.component.FloatingPane
 import com.yaz.contacts.ui.component.LoadingMark
+import com.yaz.contacts.ui.component.LocalLeftHanded
+import com.yaz.contacts.ui.component.OneHandedMode
 import com.yaz.contacts.ui.component.PillItem
 import com.yaz.contacts.ui.component.PillMenu
 import com.yaz.contacts.ui.component.PillMotion
@@ -135,17 +137,16 @@ fun ListScreen(
         }.let { list -> if (settings.onlyWithNumbers) list.filter { it.phones.isNotEmpty() } else list }
         Contacts.sorted(list, order)
     }
-    // When the user last called or wrote each person, from Dialer and SMS (never kept here).
-    val context0 = LocalContext.current
-    val lastTalk by androidx.compose.runtime.produceState<Map<Long, Long>>(emptyMap(), people) {
-        val pairs = people.flatMap { c -> c.phones.map { c.id to it } }
-        val out = HashMap<Long, Long>()
-        pairs.chunked(500).forEach { chunk ->
-            val at = com.yaz.contacts.core.handoff.Talks.last(context0, chunk.map { it.second }) ?: return@forEach
-            chunk.forEachIndexed { i, (id, _) -> if (at[i] > (out[id] ?: 0L)) out[id] = at[i] }
-        }
-        value = out
-    }
+    // For you's sections, loaded together as soon as the contacts are and kept while the app is open: the user's card,
+    // when each person was last called or written (from Dialer and SMS, held in memory only), the numbers talked with
+    // often. Read again when the contacts change and on coming back, the last ones shown meanwhile.
+    // https://raw.githubusercontent.com/LineageOS/android_packages_apps_Contacts/lineage-24.0/src/com/android/contacts/list/FavoritesAndContactsLoader.java#loadInBackground
+    // not ported: mLoadFavorites, MergeCursor, getExtras, extras (in app/src/main/java/com/yaz/contacts/feature/list/Reminders.kt#FavoritesAndContactsLoader)
+    val changes by store.changes.collectAsState()
+    val loader: FavoritesAndContactsLoader = koinInject()
+    val loaded by loader.loaded.collectAsState()
+    LaunchedEffect(people, changes, canRead) { if (all != null) loader.loadInBackground(people) }
+    val lastTalk = loaded?.second.orEmpty()
     fun listFor(f: Filter): List<Contact> {
         val filtered = when (f) {
             Filter.All -> people
@@ -164,11 +165,10 @@ fun ListScreen(
     val favorites = remember(people) { people.filter { it.starred } }
     val usedLabels = remember(groups, people) { groups.filter { g -> people.any { g.id in it.groups } } }
 
-    val changes by store.changes.collectAsState()
     // A picture of the contacts to undo changes from, once a day, when the app is opened.
     val snapshots: com.yaz.contacts.data.contacts.Snapshots = koinInject()
     LaunchedEffect(all != null) { if (all != null) snapshots.takeIfDue() }
-    val me by androidx.compose.runtime.produceState<Contact?>(null, changes, canRead) { value = store.me() }
+    val me = loaded?.first
     val undo = rememberUndo()
     val trash: Trash = koinInject()
     val scope = rememberCoroutineScope()
@@ -248,10 +248,16 @@ fun ListScreen(
                 if (selecting) {
                     val chosen = people.filter { it.id in selected }
                     val density = androidx.compose.ui.platform.LocalDensity.current
+                    // Left-handed: Done first, on the thumb's side, and the number chosen last, as FlorisBoard's ImeUi
+                    // lays its OneHandedPanel before or after the keyboard by OneHandedMode; the others keep their order.
+                    // https://raw.githubusercontent.com/florisboard/florisboard/v0.5.2/app/src/main/kotlin/dev/patrickgold/florisboard/FlorisImeService.kt#ImeUi
+                    // not ported: ImeUi's keyboard, IME window and OneHandedPanel's weight (platform: an app, no keyboard)
+                    val oneHandedMode = if (LocalLeftHanded.current) OneHandedMode.START else OneHandedMode.END
                     // Measured with the navigation bar under it, so the list ends above the actions at any font size.
                     Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().onSizeChanged { selectRoom = with(density) { it.height.toDp() } }.windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.navigationBars).padding(start = PageGutter, end = PageGutter, top = 8.dp, bottom = 16.dp), contentAlignment = Alignment.Center) {
                         EvenRows(minSlot = 56.dp, modifier = Modifier.widthIn(max = 560.dp)) {
-                            TextControl("${chosen.size}", true) { selectedIds = if (selected.size == shown.size) emptyList() else shown.map { it.id } }
+                            if (oneHandedMode == OneHandedMode.END) TextControl("${chosen.size}", true) { selectedIds = if (selected.size == shown.size) emptyList() else shown.map { it.id } }
+                            if (oneHandedMode == OneHandedMode.START) TextControl("Done", false) { selectedIds = emptyList() }
                             IconControl(AppIcons.Share, "Share") { Reach.share(context, chosen.map { it.lookup }, "${chosen.size} contacts") }
                             val numbers = chosen.mapNotNull { it.phones.firstOrNull() }
                             if (numbers.isNotEmpty() && Reach.canMessage(context)) IconControl(AppIcons.Message, "Message all") { Reach.message(context, numbers) }
@@ -266,7 +272,8 @@ fun ListScreen(
                                 }
                             }
                             IconControl(AppIcons.Delete, "Delete", MaterialTheme.colorScheme.error) { deleting = chosen }
-                            TextControl("Done", false) { selectedIds = emptyList() }
+                            if (oneHandedMode == OneHandedMode.END) TextControl("Done", false) { selectedIds = emptyList() }
+                            if (oneHandedMode == OneHandedMode.START) TextControl("${chosen.size}", true) { selectedIds = if (selected.size == shown.size) emptyList() else shown.map { it.id } }
                         }
                     }
                 } else if (canRead && people.isNotEmpty()) {
@@ -338,6 +345,8 @@ fun ListScreen(
                             }
                         }
                     )
+                    // Every section at once: until they are in, what the app shows for a list still loading.
+                    f == Filter.Recent && query.isBlank() && loaded == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { LoadingMark(size = 72.dp) }
                     f == Filter.Recent && query.isBlank() -> ForYouPage(
                         people = people,
                         lately = list,
@@ -501,11 +510,20 @@ private fun PeopleList(
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val motion = MaterialTheme.motionScheme
+    // Left-handed: the letter rail on the left and the list's room for it on that side, as FlorisBoard's ImeUi lays its
+    // OneHandedPanel before or after the keyboard by OneHandedMode.
+    // https://raw.githubusercontent.com/florisboard/florisboard/v0.5.2/app/src/main/kotlin/dev/patrickgold/florisboard/FlorisImeService.kt#ImeUi
+    // not ported: ImeUi's keyboard, IME window and OneHandedPanel's weight (platform: an app, no keyboard)
+    val oneHandedMode = if (LocalLeftHanded.current) OneHandedMode.START else OneHandedMode.END
     Box(Modifier.fillMaxSize()) {
         LazyColumn(
             state = list,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = PageGutter, end = if (railRoom) 48.dp else PageGutter, top = padding.calculateTopPadding() + 4.dp, bottom = padding.calculateBottomPadding()),
+            contentPadding = PaddingValues(
+                start = if (railRoom && oneHandedMode == OneHandedMode.START) 48.dp else PageGutter,
+                end = if (railRoom && oneHandedMode == OneHandedMode.END) 48.dp else PageGutter,
+                top = padding.calculateTopPadding() + 4.dp, bottom = padding.calculateBottomPadding()
+            ),
             verticalArrangement = Arrangement.spacedBy(8.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
@@ -594,7 +612,7 @@ private fun PeopleList(
                 },
                 // At the edge: the rail's 48 dp target holds its own margin around the chip.
                 modifier = Modifier
-                    .align(Alignment.CenterEnd)
+                    .align(if (oneHandedMode == OneHandedMode.START) Alignment.CenterStart else Alignment.CenterEnd)
                     .padding(top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding())
             )
         }

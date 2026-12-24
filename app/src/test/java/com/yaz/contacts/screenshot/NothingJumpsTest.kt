@@ -2,8 +2,12 @@ package com.yaz.contacts.screenshot
 
 import android.Manifest
 import android.content.SyncAdapterType
+import android.content.pm.PackageInfo
+import android.content.pm.ProviderInfo
+import android.content.pm.Signature
 import android.database.Cursor
 import android.net.Uri
+import android.os.Bundle
 import android.os.Looper
 import android.provider.ContactsContract
 import android.view.ViewGroup
@@ -50,6 +54,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.yaz.contacts.core.contacts.Contact
+import com.yaz.contacts.core.contacts.Look
 import com.yaz.contacts.core.ocr.OcrModels
 import com.yaz.contacts.data.contacts.ContactStore
 import com.yaz.contacts.data.settings.SettingsStore
@@ -335,6 +340,65 @@ class NothingJumpsTest : ScreenshotBase() {
         settle()
         val pill = bounds(compose.onNodeWithText("Merged into one")).bottom
         assertTrue("$pill of ${height()}", pill <= height() - 80.dp)
+    }
+
+    // Dialer's people door as MaterialSizesTest's Calls answers it, its answers held by the start signal as Held's.
+    // https://developer.android.com/reference/java/util/concurrent/CountDownLatch
+    class HeldDoor : EditorFormTest.Writes() {
+        @Volatile var gate = CountDownLatch(1)
+        override fun call(method: String, arg: String?, extras: Bundle?): Bundle? {
+            gate.await(10, TimeUnit.SECONDS)
+            return MaterialSizesTest.Calls().call(method, arg, extras)
+        }
+    }
+
+    // For you has every section at its first frame of rows and nothing moves after, coming back to it too. The places
+    // are androidx's own bounds, as above:
+    // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/ui/ui-test/src/commonMain/kotlin/androidx/compose/ui/test/BoundsAssertions.kt#getUnclippedBoundsInRoot
+    @Test
+    fun forYouComesWholeAndStays() {
+        val pm = shadowOf(compose.activity.packageManager)
+        val ours = Signature("0102")
+        pm.getInternalMutablePackageInfo(compose.activity.packageName).signatures = arrayOf(ours)
+        pm.installPackage(PackageInfo().apply {
+            packageName = "com.yaz.dialer"
+            signatures = arrayOf(ours)
+        })
+        pm.addOrUpdateProvider(ProviderInfo().apply {
+            packageName = "com.yaz.dialer"
+            authority = "com.yaz.dialer.people"
+            name = "com.yaz.dialer.core.people.PeopleDoor"
+        })
+        val door = Robolectric.setupContentProvider(HeldDoor::class.java, "com.yaz.dialer.people")
+        val people = People.everyone.map { if (it.id == People.company.id) it.copy(look = Look(every = 1)) else it }
+        val titles = listOf("Keep in touch", "9 calls and messages lately", "Talked with or added lately")
+        val page: @Composable () -> Unit = { ListScreen(onOpen = {}, onOpenPrivate = {}, onMakeMe = {}, onOpenSettings = {}, onOpenTidy = {}, all = people) }
+        fun whole() = titles.all { shows(it) }
+        fun places() = titles.map { bounds(compose.onNodeWithText(it)).top }
+
+        setContent(page)
+        assertTrue("Rows before their sections", !shows("My card") || whole())
+        door.gate.countDown()
+        repeat(200) {
+            if (!shows("My card")) {
+                Thread.sleep(10)
+                compose.mainClock.advanceTimeByFrame()
+                shadowOf(Looper.getMainLooper()).idle()
+            }
+        }
+        assertTrue("First rows without a section", whole())
+        val first = places()
+        settle()
+        assertTrue("Moved: $first then ${places()}", first == places())
+
+        // Coming back, the door held again: the last delivery is there before any new one.
+        door.gate = CountDownLatch(1)
+        compose.activity.setContent { }
+        settle()
+        setContent(page)
+        assertTrue("Back without a section", shows("My card") && whole())
+        assertTrue("Back elsewhere: $first then ${places()}", first == places())
+        door.gate.countDown()
     }
 
     private fun addButton() = bounds(compose.onNodeWithContentDescription("New contact"))

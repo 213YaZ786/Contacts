@@ -26,5 +26,6 @@ val appModule = module {
     single { com.yaz.contacts.data.contacts.Offers.get(androidContext()) }
     single { com.yaz.contacts.data.contacts.PrivateBook.get(androidContext()) }
     single { com.yaz.contacts.feature.common.UndoState() }
+    single { com.yaz.contacts.feature.list.FavoritesAndContactsLoader(androidContext(), get()) }
     viewModelOf(::SettingsViewModel)
 }

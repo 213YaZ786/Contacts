@@ -52,6 +52,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
@@ -82,6 +83,8 @@ import com.yaz.contacts.feature.settings.SettingsScreen
 import com.yaz.contacts.feature.tidy.LabelScreen
 import com.yaz.contacts.feature.tidy.TidyScreen
 import com.yaz.contacts.feature.tidy.TrashScreen
+import com.yaz.contacts.ui.component.LocalLeftHanded
+import com.yaz.contacts.ui.component.OneHandedMode
 import com.yaz.contacts.ui.component.StartRevealOverlay
 import com.yaz.contacts.ui.component.StartRevealState
 import com.yaz.contacts.ui.component.UpdatePrompt
@@ -520,10 +523,15 @@ private fun Main(onOpen: (Long) -> Unit, onMakeMe: () -> Unit, onEdit: (Long) ->
  * The way to a new contact: a round pane of glass washed with the accent.
  * A tap opens it; held, it lifts and follows the finger anywhere, and
  * stays where it is let go, kept for next time. Until moved it sits at
- * the thumb's side, [above] the bottom edge.
+ * the thumb's side, [above] the bottom edge. Left-handed its place is
+ * mirrored, the usual one and the kept one, which is stored as a right
+ * hand's: FlorisBoard's ImeUi lays its OneHandedPanel on the other side
+ * by OneHandedMode.
+ * https://raw.githubusercontent.com/florisboard/florisboard/v0.5.2/app/src/main/kotlin/dev/patrickgold/florisboard/FlorisImeService.kt#ImeUi
+ * not ported: ImeUi's keyboard, IME window and OneHandedPanel's weight (platform: an app, no keyboard)
  */
 @Composable
-private fun MovableAddButton(onClick: () -> Unit, above: Dp) {
+internal fun MovableAddButton(onClick: () -> Unit, above: Dp) {
     val haptics = rememberHaptics()
     val store: SettingsStore = koinInject()
     val settings by store.settings.collectAsState()
@@ -531,6 +539,7 @@ private fun MovableAddButton(onClick: () -> Unit, above: Dp) {
     val backdrop = LocalGlassBackdrop.current
     val density = LocalDensity.current
     val longPress = LocalViewConfiguration.current.longPressTimeoutMillis
+    val oneHandedMode = if (LocalLeftHanded.current) OneHandedMode.START else OneHandedMode.END
 
     BoxWithConstraints(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(12.dp)) {
         val side = with(density) { ButtonSize.toPx() }
@@ -541,7 +550,7 @@ private fun MovableAddButton(onClick: () -> Unit, above: Dp) {
         // A place saved before the pill at the bottom came stays above it.
         val saved = (if (settings.addX >= 0f) Offset(settings.addX * roomX, settings.addY * roomY) else null)?.let { Offset(it.x, minOf(it.y, usual.y)) }
         var dragging by remember { mutableStateOf<Offset?>(null) }
-        val at = dragging ?: saved ?: usual
+        val at = dragging ?: (saved ?: usual).let { if (oneHandedMode == OneHandedMode.START) Offset(roomX - it.x, it.y) else it }
         val current by rememberUpdatedState(at)
         val lift by animateFloatAsState(if (dragging != null) 1.14f else 1f, MaterialTheme.motionScheme.fastSpatialSpec(), label = "lift")
         val base = Modifier
@@ -562,8 +571,10 @@ private fun MovableAddButton(onClick: () -> Unit, above: Dp) {
                 .semantics {
                     role = Role.Button
                     contentDescription = "New contact"
+                    // Its taps are read below by hand, so TalkBack is given the press here.
+                    onClick(label = null) { onClick(); true }
                 }
-                .pointerInput(roomX, roomY) {
+                .pointerInput(roomX, roomY, oneHandedMode) {
                     awaitEachGesture {
                         val down = awaitFirstDown()
                         val up = withTimeoutOrNull(longPress) { waitForUpOrCancellation() }
@@ -585,7 +596,7 @@ private fun MovableAddButton(onClick: () -> Unit, above: Dp) {
                         val placed = where
                         store.update {
                             it.copy(
-                                addX = if (roomX > 0f) placed.x / roomX else 1f,
+                                addX = if (roomX > 0f) (if (oneHandedMode == OneHandedMode.START) roomX - placed.x else placed.x) / roomX else 1f,
                                 addY = if (roomY > 0f) placed.y / roomY else 1f
                             )
                         }

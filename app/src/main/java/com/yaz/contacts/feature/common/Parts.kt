@@ -56,6 +56,8 @@ import com.yaz.contacts.ui.component.BoldButton
 import com.yaz.contacts.ui.component.ContactAvatar
 import com.yaz.contacts.ui.component.QuietButton
 import com.yaz.contacts.ui.component.FloatingPane
+import com.yaz.contacts.ui.component.LocalLeftHanded
+import com.yaz.contacts.ui.component.OneHandedMode
 import com.yaz.contacts.ui.component.ZoneAlertDialog
 import com.yaz.contacts.ui.component.ZoneSurface
 import com.yaz.contacts.ui.component.rememberHaptics
@@ -297,11 +299,24 @@ fun BoxScope.UndoPill(state: UndoState, bottom: androidx.compose.ui.unit.Dp = 24
         shown?.let { last = it }
         val current = last ?: return@AnimatedVisibility
         FloatingPane(shape = CircleShape) {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 20.dp, end = 6.dp, top = 4.dp, bottom = 4.dp)) {
+            // Left-handed: Undo before the message, on the thumb's side, as FlorisBoard's ImeUi lays its OneHandedPanel
+            // before or after the keyboard by OneHandedMode. A pill with no button reads the same for both hands.
+            // https://raw.githubusercontent.com/florisboard/florisboard/v0.5.2/app/src/main/kotlin/dev/patrickgold/florisboard/FlorisImeService.kt#ImeUi
+            // not ported: ImeUi's keyboard, IME window and OneHandedPanel's weight (platform: an app, no keyboard)
+            val oneHandedMode = if (LocalLeftHanded.current) OneHandedMode.START else OneHandedMode.END
+            val panelSide = if (current.undo != null) oneHandedMode else OneHandedMode.END
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(
+                    start = if (panelSide == OneHandedMode.START) 6.dp else 20.dp,
+                    end = if (panelSide == OneHandedMode.START) 20.dp else 6.dp,
+                    top = 4.dp, bottom = 4.dp
+                )
+            ) {
                 // The message names a person: it wraps rather than being cut.
-                Text(current.message, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f, fill = false).widthIn(max = 260.dp))
+                if (panelSide == OneHandedMode.END) Text(current.message, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f, fill = false).widthIn(max = 260.dp))
                 current.undo?.let { undo ->
-                    Spacer(Modifier.width(8.dp))
+                    if (panelSide == OneHandedMode.END) Spacer(Modifier.width(8.dp))
                     TextButton(onClick = {
                         haptics.firm()
                         state.clear()
@@ -323,7 +338,9 @@ fun BoxScope.UndoPill(state: UndoState, bottom: androidx.compose.ui.unit.Dp = 24
                         Spacer(Modifier.width(6.dp))
                         Text("Undo")
                     }
+                    if (panelSide == OneHandedMode.START) Spacer(Modifier.width(8.dp))
                 } ?: Spacer(Modifier.width(14.dp))
+                if (panelSide == OneHandedMode.START) Text(current.message, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f, fill = false).widthIn(max = 260.dp))
             }
         }
     }

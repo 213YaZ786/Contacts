@@ -21,6 +21,8 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import com.yaz.contacts.ui.component.LocalLeftHanded
+import com.yaz.contacts.ui.component.OneHandedMode
 import com.yaz.contacts.ui.component.PageGutter
 
 /**
@@ -51,9 +53,16 @@ fun PageButtons(
 ) {
     val originalLayoutDirection = LocalLayoutDirection.current
     val density = androidx.compose.ui.platform.LocalDensity.current
+    // Left-handed: the confirm button at the start of its row, on the thumb's side, so the row is not flipped; stacked,
+    // the order is the same for both hands. FlorisBoard's ImeUi lays its row the same way round by OneHandedMode, and
+    // gives its content the original layoutDirection back.
+    // https://raw.githubusercontent.com/florisboard/florisboard/v0.5.2/app/src/main/kotlin/dev/patrickgold/florisboard/FlorisImeService.kt#ImeUi
+    // not ported: ImeUi's keyboard, IME window and OneHandedPanel (platform: an app, no keyboard)
+    val oneHandedMode = if (LocalLeftHanded.current) OneHandedMode.START else OneHandedMode.END
+    val rowDirection = if (oneHandedMode == OneHandedMode.START) originalLayoutDirection else originalLayoutDirection.flip()
     // The confirm button comes BEFORE the dismiss button when stacked vertically,
     // but AFTER the dismiss button when stacked horizontally.
-    CompositionLocalProvider(LocalLayoutDirection provides originalLayoutDirection.flip()) {
+    CompositionLocalProvider(LocalLayoutDirection provides rowDirection) {
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(mainAxisSpacing, Alignment.CenterHorizontally),
             verticalArrangement = Arrangement.spacedBy(crossAxisSpacing),

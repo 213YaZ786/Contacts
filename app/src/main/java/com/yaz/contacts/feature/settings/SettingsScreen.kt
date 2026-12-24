@@ -36,6 +36,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.vectorResource
+import com.yaz.contacts.R
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -55,6 +58,7 @@ import com.yaz.contacts.ui.component.ChoiceDialog
 import com.yaz.contacts.ui.component.FloatingFrame
 import com.yaz.contacts.ui.component.FloatingTop
 import com.yaz.contacts.ui.component.GlassCheck
+import com.yaz.contacts.ui.component.OneHandedMode
 import com.yaz.contacts.ui.component.SettingsActionTile
 import com.yaz.contacts.ui.component.SettingsFoldedSections
 import com.yaz.contacts.ui.component.SettingsHeaderSpacer
@@ -197,6 +201,14 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = koinViewMo
                 id = "glass", name = "Glass effects", title = "Glass effects", icon = AppIcons.AutoAwesome,
                 summary = "Liquid glass panes",
                 checked = settings.glass, onChange = viewModel::setGlass
+            ),
+            // FlorisBoard's one-handed side as a switch: on, the thumb's buttons sit on the left (AppSurface).
+            // https://raw.githubusercontent.com/florisboard/florisboard/v0.5.2/app/src/main/kotlin/dev/patrickgold/florisboard/FlorisImeService.kt#ImeUi
+            // not ported: ImeUi's keyboard, IME window and OneHandedPanel (platform: an app, no keyboard)
+            SettingsSwitchTile(
+                id = "leftHanded", name = "Left-handed", title = "Left-handed", icon = ImageVector.vectorResource(R.drawable.ic_swipe_left),
+                summary = "Buttons on the left",
+                checked = settings.oneHandedMode == OneHandedMode.START, onChange = viewModel::setLeftHanded
             )
         ),
         ABOUT to listOf(

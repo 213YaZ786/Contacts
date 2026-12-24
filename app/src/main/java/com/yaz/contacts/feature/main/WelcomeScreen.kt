@@ -36,6 +36,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -47,17 +48,23 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.vectorResource
+import com.yaz.contacts.R
 import androidx.compose.ui.unit.dp
 import androidx.core.app.ActivityCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.yaz.contacts.core.update.StoreLink
 import com.yaz.contacts.core.update.Updates
+import com.yaz.contacts.data.settings.SettingsStore
 import com.yaz.contacts.ui.component.LoadingMark
+import com.yaz.contacts.ui.component.OneHandedMode
 import com.yaz.contacts.ui.component.SetupTile
 import com.yaz.contacts.ui.component.SetupTileGrid
 import com.yaz.contacts.ui.component.StartCookie
 import com.yaz.contacts.ui.component.PageGutter
 import com.yaz.contacts.ui.icon.AppIcons
+import org.koin.compose.koinInject
 
 /**
  * The few choices worth making, the best one already set, as tiles: each is read from the system again each time the
@@ -66,7 +73,7 @@ import com.yaz.contacts.ui.icon.AppIcons
  * asked; everything else keeps its best default.
  * Ported from rememberSetupTiles of
  * https://github.com/213YaZ786/Language/blob/main/app/src/main/java/com/yaz/language/feature/welcome/WelcomeScreen.kt#rememberSetupTiles
- * Steps: the contacts permission (required), updates (only without Store: notifications, then installs).
+ * Steps: the contacts permission (required), updates (only without Store: notifications, then installs), Left-handed.
  * [asked] tells that Android's question was put already (here or by the tile), so that a refusal Android no longer
  * asks again is told apart from a permission never asked; [onAsked] sets it. Not ported: the microphone, engine, voice
  * input, voice keyboard and languages tiles (Language's own steps, Contacts has none of them); the permission
@@ -92,6 +99,14 @@ internal fun rememberSetupTiles(setup: Setup = rememberSetup(), asked: Boolean =
     val contactsRefused = !contactsAllowed && asked && activity != null &&
         !ActivityCompat.shouldShowRequestPermissionRationale(activity, Manifest.permission.READ_CONTACTS)
 
+    // Left-handed, the one choice of the guide that asks nothing of Android: a tap switches FlorisBoard's one-handed
+    // side, read by AppSurface and so by every screen.
+    // https://raw.githubusercontent.com/florisboard/florisboard/v0.5.2/app/src/main/kotlin/dev/patrickgold/florisboard/FlorisImeService.kt#ImeUi
+    // not ported: ImeUi's keyboard, IME window and OneHandedPanel (platform: an app, no keyboard)
+    val store: SettingsStore = koinInject()
+    val settings by store.settings.collectAsState()
+    val oneHandedMode = settings.oneHandedMode
+
     // A tile is a name, one short fact and its state in words, none required: Start never waits, and a refused
     // permission is said by the list's own page (Frontr's rememberSetupTiles, the user 2026-11-08).
     // https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/welcome/WelcomeScreen.kt#rememberSetupTiles
@@ -115,7 +130,16 @@ internal fun rememberSetupTiles(setup: Setup = rememberSetup(), asked: Boolean =
                 if (!notificationsAllowed) setup.run(SetupStep.NOTIFICATIONS)
                 else if (!canInstall) Updates.allowInstalls(context)
             }
-        ) else null
+        ) else null,
+        SetupTile(
+            id = "leftHanded", name = "Left-handed", title = "Left-handed", icon = ImageVector.vectorResource(R.drawable.ic_swipe_left),
+            state = if (oneHandedMode == OneHandedMode.START) "On" else "Off",
+            summary = "Buttons on the left",
+            done = oneHandedMode == OneHandedMode.START, required = false,
+            onClick = {
+                store.update { it.copy(oneHandedMode = if (it.oneHandedMode == OneHandedMode.START) OneHandedMode.END else OneHandedMode.START) }
+            }
+        )
     )
 }
 

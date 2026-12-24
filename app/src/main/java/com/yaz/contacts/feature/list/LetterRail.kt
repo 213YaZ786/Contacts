@@ -41,6 +41,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import com.yaz.contacts.ui.component.LocalLeftHanded
+import com.yaz.contacts.ui.component.OneHandedMode
 import com.yaz.contacts.ui.component.ZoneSurface
 import com.yaz.contacts.ui.component.rememberHaptics
 import kotlin.math.abs
@@ -115,8 +117,13 @@ fun LetterRail(
         val visibleLetters = shown.visibleLetters
         val lettersShortened = shown.lettersShortened
 
-        Row(verticalAlignment = Alignment.Top) {
-            // The letter under the finger, large, level with it.
+        // Left-handed: the rail stands at the list's left edge, so its large letter comes after the chip, away from the
+        // edge, as FlorisBoard's ImeUi lays its OneHandedPanel before or after the keyboard by OneHandedMode.
+        // https://raw.githubusercontent.com/florisboard/florisboard/v0.5.2/app/src/main/kotlin/dev/patrickgold/florisboard/FlorisImeService.kt#ImeUi
+        // not ported: ImeUi's keyboard, IME window and OneHandedPanel's weight (platform: an app, no keyboard)
+        val oneHandedMode = if (LocalLeftHanded.current) OneHandedMode.START else OneHandedMode.END
+        // The letter under the finger, large, level with it.
+        val letter: @Composable () -> Unit = {
             Box(Modifier.width(64.dp)) {
                 androidx.compose.animation.AnimatedVisibility(
                     visible = touched != null,
@@ -141,6 +148,10 @@ fun LetterRail(
                     }
                 }
             }
+        }
+
+        Row(verticalAlignment = Alignment.Top) {
+            if (oneHandedMode == OneHandedMode.END) letter()
             ZoneSurface(
                 // The rail's chip: Material 3's large corner, 16 dp (ShapeDefaults,
                 // https://developer.android.com/reference/kotlin/androidx/compose/material3/ShapeDefaults).
@@ -237,6 +248,7 @@ fun LetterRail(
                     }
                 }
             }
+            if (oneHandedMode == OneHandedMode.START) letter()
         }
     }
 }
