@@ -1,5 +1,5 @@
 New
-Call or message a person from the home screen.
+Call or message from the home screen.
 Last call and message on their page.
 Dates open the calendar, yearly reminders.
 Saved people offered as you type.
@@ -10,10 +10,10 @@ Encrypted and video calls with SMS contacts.
 Fixes
 Note field stays above the keyboard.
 Form kept on turn or lock.
-Pages no longer jump.
 Light poster colours stay readable.
 No eyes in ready pictures.
 
 Security
 Delete for good and Separate ask first.
 New backups use Argon2id.
+Own files are refused as cards.
