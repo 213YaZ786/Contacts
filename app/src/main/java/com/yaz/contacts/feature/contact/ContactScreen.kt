@@ -96,6 +96,7 @@ import com.yaz.contacts.data.settings.SettingsStore
 import com.yaz.contacts.feature.common.DeleteQuestion
 import com.yaz.contacts.feature.common.rememberUndo
 import com.yaz.contacts.ui.component.ContactAvatar
+import com.yaz.contacts.ui.component.ContactPhotoManager
 import com.yaz.contacts.ui.component.EmptyZone
 import com.yaz.contacts.ui.component.FloatingFrame
 import com.yaz.contacts.ui.component.HeroGlow
@@ -185,7 +186,7 @@ fun ContactScreen(id: Long, onBack: () -> Unit, onEdit: (Long) -> Unit, onDelete
     }
 
     // The page in the person's colours: the one chosen for them, else their photo's.
-    val seed by produceState<Color?>(null, details?.photo, details?.thumbnail, details?.look?.color) {
+    val seed by produceState<Color?>(null, details?.photo, details?.thumbnail, details?.look?.color, ContactPhotoManager.refreshes) {
         val d = details
         value = d?.look?.color?.takeIf { it != 0 }?.let { Color(it) }
             ?: com.yaz.contacts.ui.theme.PersonColours.of(context, d?.thumbnail ?: d?.photo)

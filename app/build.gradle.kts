@@ -42,8 +42,8 @@ android {
         applicationId = "com.yaz.contacts"
         minSdk = 31
         targetSdk = 37
-        versionCode = 20261201
-        versionName = "2026.12.1"
+        versionCode = 20261202
+        versionName = "2026.12.2"
     }
 
     signingConfigs {
@@ -172,6 +172,9 @@ dependencies {
     testImplementation(libs.androidx.compose.ui.test.junit4)
     testImplementation(libs.roborazzi)
     testImplementation(libs.roborazzi.compose)
+    // The phone's own schemes in the pictures (screenshot/PhoneSchemes.kt), as Dialer's: MaterialKolor, MIT.
+    // https://raw.githubusercontent.com/jordond/MaterialKolor/main/README.md#Setup
+    testImplementation(libs.materialkolor.utilities)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
 }
 

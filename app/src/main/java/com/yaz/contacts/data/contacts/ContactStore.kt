@@ -113,8 +113,12 @@ class ContactStore(private val context: Context, private val scope: CoroutineSco
         _contacts.value = people
         _groups.value = groups
         _changes.value++
-        // The home screen's favourites follow.
+        // The faces on screen are read again: a changed photo may keep its address.
+        // https://raw.githubusercontent.com/LineageOS/android_packages_apps_Contacts/lineage-23.0/src/com/android/contacts/ContactPhotoManager.java#refreshCache
+        com.yaz.contacts.ui.component.ContactPhotoManager.refreshCache()
+        // The home screen's favourites follow, and the people pinned on it.
         com.yaz.contacts.widget.FavoritesWidget.refresh(context)
+        com.yaz.contacts.core.handoff.Shortcuts.updatePinned(context, this)
     }
 
     private fun readAll(): List<Contact> = runCatching {

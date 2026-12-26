@@ -1,0 +1,7 @@
+New
+For you and Favorites have no search bar any more: a magnifier at the top opens the search. All keeps its bar.
+
+Fixes
+On For you, nothing covers your card any more.
+By day, the icon of the button that adds a contact was white on white: it is now readable.
+A photo you change shows everywhere as soon as it is saved.

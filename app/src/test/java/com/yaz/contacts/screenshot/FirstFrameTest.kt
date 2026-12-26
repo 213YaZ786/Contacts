@@ -95,22 +95,23 @@ class FirstFrameTest : ScreenshotBase() {
             .minOf { it.positionInRoot.y }
     }
 
-    private fun assertClear(moment: String, header: List<SemanticsMatcher>, pages: Map<Int, List<SemanticsMatcher>>) {
-        val bottom = bottomOf(header)
+    // [aside] is the top of the pages beside the one in view, when it is not the same as its own.
+    private fun assertClear(moment: String, header: List<SemanticsMatcher>, pages: Map<Int, List<SemanticsMatcher>>, aside: List<SemanticsMatcher> = header) {
         pages.forEach { (page, rows) ->
+            val bottom = bottomOf(if (page == 1) header else aside)
             val first = firstRowTop(rows, page)
             println("FirstFrameTest $moment page $page: first row top $first, top's bottom $bottom")
             assertTrue("$moment, page $page: the first row's top $first is above the top's bottom $bottom", first >= bottom)
         }
     }
 
-    private fun check(name: String, header: List<SemanticsMatcher>, pages: Map<Int, List<SemanticsMatcher>>) {
-        assertClear("first frame", header, pages)
+    private fun check(name: String, header: List<SemanticsMatcher>, pages: Map<Int, List<SemanticsMatcher>>, aside: List<SemanticsMatcher> = header) {
+        assertClear("first frame", header, pages, aside)
         val path = "src/test/screenshots/${name}_first_frame.png"
         compose.onRoot().captureRoboImage(path)
         checkScreen(path)
         compose.mainClock.advanceTimeBy(500L)
-        assertClear("settled", header, pages)
+        assertClear("settled", header, pages, aside)
         compose.mainClock.autoAdvance = true
     }
 
@@ -118,14 +119,16 @@ class FirstFrameTest : ScreenshotBase() {
         "Marie-Christine", "يوسف", "Joëlle", "Bob", "Wolfeschlegel", "Valentina", "Kenji", "Amazigh", "Sofia", "Lukas"
     ).map { hasText(it, substring = true) }
 
-    // The list's top: its Settings button and the search field under it.
-    private val listTop = listOf(hasContentDescription("Settings"), hasSetTextAction())
+    // The list's top: its Settings button, and on All the search field under it.
+    private val sideTop = listOf(hasContentDescription("Settings"))
+    private val listTop = sideTop + hasSetTextAction()
 
-    // For you (page 0) opens on My card, All (page 1) on the people, Favorites (page 2) on the starred ones' cards.
+    // For you (page 0) opens on My card, All (page 1) on the people, Favorites (page 2) on the starred ones' cards. The
+    // two beside All start under its buttons, its search bar being All's (TabSearchTest holds where).
     @Test
     fun tabs() {
         firstFrame { ListScreen(onOpen = {}, onOpenPrivate = {}, onMakeMe = {}, onOpenSettings = {}, onOpenTidy = {}, all = People.everyone) }
-        check("list", listTop, mapOf(0 to names + hasText("My card"), 1 to names, 2 to names))
+        check("list", listTop, mapOf(0 to names + hasText("My card"), 1 to names, 2 to names), aside = sideTop)
     }
 
     // Settings: its bare title, then the sections' rows.

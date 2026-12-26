@@ -88,6 +88,7 @@ import com.yaz.contacts.ui.component.OneHandedMode
 import com.yaz.contacts.ui.component.StartRevealOverlay
 import com.yaz.contacts.ui.component.StartRevealState
 import com.yaz.contacts.ui.component.UpdatePrompt
+import com.yaz.contacts.ui.component.chosenTint
 import com.yaz.contacts.ui.component.rememberHaptics
 import com.yaz.contacts.ui.component.startRevealHole
 import com.yaz.contacts.ui.glass.LocalGlass
@@ -351,7 +352,7 @@ private fun ContactsNavHost(nav: NavHostController, start: String, finish: ((Int
             val me by androidx.compose.runtime.produceState<com.yaz.contacts.core.contacts.Details?>(null) {
                 if (give) value = if (own) store.me()?.let { store.details(it.id) } else store.details(id)
             }
-            val mePhoto by androidx.compose.runtime.produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, me) {
+            val mePhoto by androidx.compose.runtime.produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, me, com.yaz.contacts.ui.component.ContactPhotoManager.refreshes) {
                 val d = me ?: return@produceState
                 value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                     runCatching {
@@ -612,7 +613,11 @@ internal fun MovableAddButton(onClick: () -> Unit, above: Dp) {
                     }
                 }
         ) {
-            Icon(AppIcons.PersonAdd, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
+            // On the glass the sign reads against the accent wash over the ground, not its container.
+            // https://raw.githubusercontent.com/213YaZ786/Dialer/main/app/src/main/java/com/yaz/dialer/navigation/DialerApp.kt#L994-L1001
+            val scheme = MaterialTheme.colorScheme
+            val sign = if (look != null && backdrop != null) chosenTint(look, scheme) else scheme.onPrimaryContainer
+            Icon(AppIcons.PersonAdd, contentDescription = null, tint = sign)
         }
     }
 }

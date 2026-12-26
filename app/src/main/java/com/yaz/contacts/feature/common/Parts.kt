@@ -61,8 +61,11 @@ import com.yaz.contacts.ui.component.QuietButton
 import com.yaz.contacts.ui.component.FloatingPane
 import com.yaz.contacts.ui.component.LocalLeftHanded
 import com.yaz.contacts.ui.component.OneHandedMode
+import com.yaz.contacts.ui.component.LABEL_CONTRAST
 import com.yaz.contacts.ui.component.ZoneAlertDialog
+import com.yaz.contacts.ui.component.readableOver
 import com.yaz.contacts.ui.component.rememberHaptics
+import com.yaz.contacts.ui.component.washedGround
 import com.yaz.contacts.ui.glass.LocalGlass
 import com.yaz.contacts.ui.component.PageGutter
 import com.yaz.contacts.ui.icon.AppIcons
@@ -103,6 +106,10 @@ fun PersonLine(
     trailing: (@Composable () -> Unit)? = null
 ) {
     val haptics = rememberHaptics()
+    // The quiet ink reads over the strongest halo behind the glass (the kit's readableOver), or gives way to onSurface.
+    val glass = LocalGlass.current
+    val subtitleInk = if (glass == null) subtitleColor
+    else readableOver(washedGround(glass.haloGround ?: glass.ground, glass.zoneTint), subtitleColor, MaterialTheme.colorScheme.onSurface, LABEL_CONTRAST)
     // The capsule of every app's lists (the kit's ListCapsule).
     ListCapsule(
         accent = accent,
@@ -140,7 +147,7 @@ fun PersonLine(
         // content colour, which ZoneSurface works out against its accent wash; onSurfaceVariant is made for
         // the plain ground and falls under 4.5 on the wash at night.
         subtitle?.let {
-            WrappedName(it, MaterialTheme.typography.bodyMedium, color = if (accent) androidx.compose.ui.graphics.Color.Unspecified else subtitleColor)
+            WrappedName(it, MaterialTheme.typography.bodyMedium, color = if (accent) androidx.compose.ui.graphics.Color.Unspecified else subtitleInk)
         }
     }
 }

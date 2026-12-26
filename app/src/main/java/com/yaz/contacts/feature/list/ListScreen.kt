@@ -130,6 +130,9 @@ fun ListScreen(
     // Each page's list state is kept here, so a drag on the floating header scrolls the page in view.
     val pageLists = List(3) { androidx.compose.foundation.lazy.rememberLazyListState() }
     val specialList = androidx.compose.foundation.lazy.rememberLazyListState()
+    val importScrolls = List(3) { androidx.compose.foundation.rememberScrollState() }
+    val tabTitles = remember { listOf("For you", "Contacts", "Favorites") }
+    val mirrored = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
     val filter: Filter = specialFilter ?: pageFilter(pager.currentPage)
     val order = settings.sortOrder
     val people = remember(all, order, settings.shownAccounts, settings.onlyWithNumbers) {
@@ -188,6 +191,28 @@ fun ListScreen(
     var choosingView by remember { mutableStateOf(false) }
     // The search row's height, its room kept while choosing: the list stays under the finger, and on Done too.
     var searchRoom by rememberSaveable { androidx.compose.runtime.mutableIntStateOf(0) }
+    // For you and Favorites open their search from a magnifier, in the title's place, as SMS's list does; All has its bar
+    // and needs none, so what was open there is closed once All is reached.
+    // https://raw.githubusercontent.com/213YaZ786/SMS/main/app/src/main/java/com/yaz/sms/feature/conversations/ConversationsScreen.kt#ListTopRow
+    // not ported: ListTopRow (in app/src/main/java/com/yaz/contacts/feature/main/TabFrame.kt#ListTopRow)
+    var searching by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(pager.currentPage) { if (pager.currentPage == 1) searching = false }
+    val searchable = canRead && people.isNotEmpty()
+    val sideTab = specialFilter == null && pager.currentPage != 1
+    val searchOpen = sideTab && searchable && !selecting && (searching || query.isNotEmpty())
+    // Typed or emptied from one of those two tabs, the three lists are at their first row, All too, as SMS's list when its
+    // search opens or is folded away: kept by key instead, All would be left at the person found. Asked as the composition
+    // is applied, before the lists are measured; from All's own bar nothing changes.
+    // https://raw.githubusercontent.com/213YaZ786/SMS/main/app/src/main/java/com/yaz/sms/feature/conversations/ConversationsScreen.kt#L594-L605
+    // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/foundation/foundation/src/commonMain/kotlin/androidx/compose/foundation/lazy/LazyListState.kt#requestScrollToItem
+    // not ported: requestScrollToItem itself and snapToItemIndexInternal (platform: LazyListState's own, called as they are)
+    var wasSearching by remember { mutableStateOf(query.isNotEmpty()) }
+    androidx.compose.runtime.SideEffect {
+        if (wasSearching != query.isNotEmpty() && sideTab) pageLists.forEach { it.requestScrollToItem(0) }
+        wasSearching = query.isNotEmpty()
+    }
+    // The height of All's bar, for the padding of the page that has it.
+    val searchBarRow = remember { com.yaz.contacts.feature.main.ControlsRowHeights() }
     // The height of the choosing mode's actions at the bottom, so the list ends above them.
     var selectRoom by remember { mutableStateOf(0.dp) }
     // People saved twice: a red dot on Tidy up until they are merged or set apart.
@@ -200,7 +225,7 @@ fun ListScreen(
     // https://raw.githubusercontent.com/LineageOS/android_packages_apps_Contacts/lineage-24.0/src/com/android/contacts/activities/PeopleActivity.java#isListFragmentInSearchMode
     // not ported: wasSearchResultClicked, resetSearchResultClicked, logScreenView, logSearchEvent, createSearchState (platform: no usage logging)
     fun isListFragmentInSelectionMode(): Boolean = selecting
-    fun isListFragmentInSearchMode(): Boolean = query.isNotEmpty()
+    fun isListFragmentInSearchMode(): Boolean = query.isNotEmpty() || searching
     fun isAllContactsFilter(): Boolean = specialFilter == null && pager.currentPage == 1
     fun switchToAllContacts() {
         if (specialFilter != null) special = "" else scope.launch { pager.animateScrollToPage(1, animationSpec = motion.defaultSpatialSpec()) }
@@ -213,6 +238,7 @@ fun ListScreen(
         }
         if (isListFragmentInSearchMode()) {
             query = "" // setSearchMode(false)
+            searching = false
             return true
         }
         if (!isAllContactsFilter()) {
@@ -242,7 +268,40 @@ fun ListScreen(
             onOpenSettings = onOpenSettings,
             onOpenTidy = onOpenTidy,
             tidyWaiting = tidyWaiting,
-            scroll = if (specialFilter != null) specialList else pageLists[pager.currentPage],
+            tabTitles = if (specialFilter != null) emptyList() else tabTitles,
+            searchOpen = searchOpen,
+            onSearch = if (sideTab && searchable && !selecting) ({ searching = true }) else null,
+            search = {
+                SearchPill(
+                    query, { query = it; searching = true },
+                    hint = "Search",
+                    modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth(),
+                    floating = true, autoFocus = searching && query.isEmpty(),
+                    onClose = { searching = false }
+                )
+            },
+            scroll = when {
+                specialFilter != null -> specialList
+                people.isEmpty() -> importScrolls[pager.currentPage]
+                else -> pageLists[pager.currentPage]
+            },
+            // The top fade once per page on screen: each page's offset and the pageSize, from the pager's layoutInfo
+            // (PagerLayoutInfo's visiblePagesInfo), mirrored right to left, with that page's own list.
+            // https://raw.githubusercontent.com/213YaZ786/Dialer/main/app/src/main/java/com/yaz/dialer/navigation/DialerApp.kt#L709-L722
+            fadeSpans = if (specialFilter != null) null else ({
+                val layoutInfo = pager.layoutInfo
+                val viewportWidth = layoutInfo.viewportSize.width.toFloat()
+                layoutInfo.visiblePagesInfo.map { page ->
+                    val start = page.offset.toFloat().coerceIn(0f, viewportWidth)
+                    val end = (page.offset + layoutInfo.pageSize).toFloat().coerceIn(0f, viewportWidth)
+                    val scroll = if (people.isEmpty()) importScrolls[page.index] else pageLists[page.index]
+                    if (mirrored) com.yaz.contacts.feature.main.FadeSpan(viewportWidth - end, viewportWidth - start, scroll, page.index == 1)
+                    else com.yaz.contacts.feature.main.FadeSpan(start, end, scroll, page.index == 1)
+                }
+            }),
+            // All's bar goes with its page when the tabs are swiped; a view of its own keeps it in place.
+            controlsRow = searchBarRow,
+            controlsPage = { if (specialFilter != null) 0f else 1 - (pager.currentPage + pager.currentPageOffsetFraction) },
             // In glass over the list, as Dialer's tabs: recent, everyone, favourites. While choosing, the mode's actions
             // take the dock's place, Done among them, within the thumb's reach (ui-rules 26); the top keeps no Close.
             overlay = {
@@ -295,34 +354,35 @@ fun ListScreen(
                     )
                 }
             },
-            controls = {
-                if (canRead && people.isNotEmpty()) {
-                    val room = with(androidx.compose.ui.platform.LocalDensity.current) { searchRoom.toDp() }
-                    Box(Modifier.fillMaxWidth().heightIn(min = room)) {
-                        // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/animation/animation/src/commonMain/kotlin/androidx/compose/animation/AnimatedVisibility.kt#AnimatedVisibility
-                        androidx.compose.animation.AnimatedVisibility(
-                            visible = !selecting,
-                            enter = androidx.compose.animation.fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()),
-                            exit = androidx.compose.animation.fadeOut(MaterialTheme.motionScheme.fastEffectsSpec())
+            controls = if (!searchable) null else ({
+                val room = with(androidx.compose.ui.platform.LocalDensity.current) { searchRoom.toDp() }
+                Box(Modifier.fillMaxWidth().heightIn(min = room)) {
+                    // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/animation/animation/src/commonMain/kotlin/androidx/compose/animation/AnimatedVisibility.kt#AnimatedVisibility
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = !selecting,
+                        enter = androidx.compose.animation.fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()),
+                        exit = androidx.compose.animation.fadeOut(MaterialTheme.motionScheme.fastEffectsSpec())
+                    ) {
+                        Row(
+                            horizontalArrangement = Arrangement.Center,
+                            modifier = Modifier.fillMaxWidth().onSizeChanged { searchRoom = it.height }.padding(horizontal = PageGutter, vertical = 6.dp)
                         ) {
-                            Row(
-                                horizontalArrangement = Arrangement.Center,
-                                modifier = Modifier.fillMaxWidth().onSizeChanged { searchRoom = it.height }.padding(horizontal = PageGutter, vertical = 6.dp)
-                            ) {
-                                SearchPill(
-                                    query, { query = it },
-                                    hint = "Search ${people.size} contacts",
-                                    modifier = Modifier.widthIn(max = 560.dp).weight(1f, fill = false).fillMaxWidth(),
-                                    floating = true
-                                )
-                            }
+                            SearchPill(
+                                query, { query = it },
+                                hint = "Search ${people.size} contacts",
+                                modifier = Modifier.widthIn(max = 560.dp).weight(1f, fill = false).fillMaxWidth(),
+                                floating = true
+                            )
                         }
                     }
                 }
-            }
-        ) { padding ->
+            })
+        ) { framePadding ->
+            val barPadding = remember(framePadding) { com.yaz.contacts.feature.main.ControlsPadding(framePadding, searchBarRow) }
             @Composable
-            fun Page(f: Filter, state: androidx.compose.foundation.lazy.LazyListState) {
+            fun Page(f: Filter, state: androidx.compose.foundation.lazy.LazyListState, importScroll: androidx.compose.foundation.ScrollState = androidx.compose.foundation.rememberScrollState()) {
+                // For you and Favorites start under the header; All and a view of its own under their search bar.
+                val padding = if (f == Filter.Recent || f == Filter.Favorites) framePadding else barPadding
                 val list = remember(people, f, query, lastTalk) { listFor(f) }
                 when {
                     // While the setup card above asks, nothing more is said; once refused there, said here with its way back.
@@ -344,7 +404,8 @@ fun ListScreen(
                                 val text = com.yaz.contacts.data.contacts.Transfer.simCards(context)
                                 if (text.isBlank()) firstHaptics.reject() else onImportText(text)
                             }
-                        }
+                        },
+                        scroll = importScroll
                     )
                     // Every section at once: until they are in, what the app shows for a list still loading.
                     f == Filter.Recent && query.isBlank() && loaded == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { LoadingMark(size = 72.dp) }
@@ -411,7 +472,7 @@ fun ListScreen(
                 // The three stay alive, so a swipe never reloads or loses the scroll.
                 beyondViewportPageCount = 2,
                 modifier = Modifier.fillMaxSize()
-            ) { page -> Page(pageFilter(page), pageLists[page]) }
+            ) { page -> Page(pageFilter(page), pageLists[page], importScrolls[page]) }
         }
     }
 

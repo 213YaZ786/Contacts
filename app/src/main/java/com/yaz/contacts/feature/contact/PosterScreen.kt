@@ -78,6 +78,7 @@ import com.yaz.contacts.feature.common.EvenRows
 import com.yaz.contacts.feature.common.PageButtons
 import com.yaz.contacts.feature.common.PageButtonsRoom
 import com.yaz.contacts.ui.component.BoldButton
+import com.yaz.contacts.ui.component.ContactPhotoManager
 import com.yaz.contacts.ui.component.FloatingFrame
 import com.yaz.contacts.ui.component.FloatingTop
 import com.yaz.contacts.ui.component.LABEL_CONTRAST
@@ -117,7 +118,7 @@ fun PosterScreen(
     LaunchedEffect(id) {
         details = (shown ?: store.details(id))?.also { look = it.look }
     }
-    val photo by produceState<ImageBitmap?>(null, details?.id) {
+    val photo by produceState<ImageBitmap?>(null, details?.id, ContactPhotoManager.refreshes) {
         val d = details ?: return@produceState
         value = withContext(Dispatchers.IO) {
             // The large photo, decoded away from the app like any picture from a sync.

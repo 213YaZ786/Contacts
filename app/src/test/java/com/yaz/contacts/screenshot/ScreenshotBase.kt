@@ -6,8 +6,11 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MotionScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.key
@@ -119,20 +122,50 @@ abstract class ScreenshotBase {
     // The frame of every picture: AppSurface's theme (the wallpaper's colours, its default), look and ground, then the
     // readable column where ContactsApp's route has it ([readable] false for the poster, Drop and the two scans).
     // [plain] is Settings' "Glass effects" off, as AppSurface passes settings.glass to rememberGlassLook.
+    // [scheme], when given, stands for the phone's wallpaper scheme (PhoneSchemes), laid by MaterialTheme over AppTheme so
+    // its type and motion stay the app's; without one, the frame as it always was, so no recorded picture moves.
+    // https://raw.githubusercontent.com/213YaZ786/Dialer/main/app/src/test/java/com/yaz/dialer/screenshot/ScreenshotBase.kt#Frame
     @Composable
-    private fun Frame(night: Boolean, plain: Boolean, picture: Int, readable: Boolean, body: @Composable () -> Unit) {
+    private fun Frame(night: Boolean, plain: Boolean, picture: Int, readable: Boolean, scheme: ColorScheme? = null, body: @Composable () -> Unit) {
         CompositionLocalProvider(LocalInspectionMode provides true) {
             AppTheme(darkTheme = night) {
-                val look = rememberGlassLook(MaterialTheme.colorScheme, !plain, quiet = true)
-                CompositionLocalProvider(LocalGlass provides look, LocalContentColor provides MaterialTheme.colorScheme.onBackground) {
-                    key(picture) {
-                        Box(Modifier.fillMaxSize().glassGround(look, MaterialTheme.colorScheme.background)) {
-                            if (readable) ReadableScroll { body() } else body()
+                val inner: @Composable () -> Unit = {
+                    val look = rememberGlassLook(MaterialTheme.colorScheme, !plain, quiet = true)
+                    CompositionLocalProvider(LocalGlass provides look, LocalContentColor provides MaterialTheme.colorScheme.onBackground) {
+                        key(picture) {
+                            Box(Modifier.fillMaxSize().glassGround(look, MaterialTheme.colorScheme.background)) {
+                                if (readable) ReadableScroll { body() } else body()
+                            }
                         }
                     }
                 }
+                if (scheme == null) inner()
+                else MaterialExpressiveTheme(colorScheme = scheme, motionScheme = MotionScheme.expressive(), typography = MaterialTheme.typography, content = inner)
             }
         }
+    }
+
+    // capture's own steps for one picture on the phone at [night], under [scheme] (the phone's own, PhoneSchemes).
+    // https://raw.githubusercontent.com/213YaZ786/Dialer/main/app/src/test/java/com/yaz/dialer/screenshot/ScreenshotBase.kt#captureScheme
+    protected fun captureScheme(
+        name: String,
+        scheme: ColorScheme,
+        night: Boolean,
+        interact: () -> Unit = {},
+        body: @Composable () -> Unit
+    ) {
+        val (device, qualifiers) = devices.first()
+        check(device == "phone")
+        RuntimeEnvironment.setQualifiers(qualifiers)
+        val picture = pictures++
+        compose.mainClock.autoAdvance = true
+        compose.activity.setContent { Frame(night, plain = false, picture = picture, readable = true, scheme = scheme, body = body) }
+        settle(false)
+        interact()
+        settle(false)
+        val path = "src/test/screenshots/$name.png"
+        compose.onRoot().captureRoboImage(path, roborazziOptions = options)
+        checkScreen(path)
     }
 
     // As captureForDevice: the qualifiers first, then the content set on the activity again; [interact] taps what the
@@ -160,7 +193,7 @@ abstract class ScreenshotBase {
                 // picture gives each its own, so a tap in one does not decide the next.
                 val picture = pictures++
                 compose.mainClock.autoAdvance = !held
-                compose.activity.setContent { Frame(night, plain, picture, readable, body) }
+                compose.activity.setContent { Frame(night, plain, picture, readable, body = body) }
                 settle(held)
                 interact()
                 settle(held)

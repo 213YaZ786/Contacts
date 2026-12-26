@@ -295,6 +295,86 @@ class HomeScreenAndDatesTest : ScreenshotBase() {
         assertEquals(Intent.ACTION_VIEW, info.intent!!.action)
     }
 
+    /** The contacts' store with one person, renamed or gone at will, answering as EditorFormTest's TwoAccounts does. */
+    class OnePerson : EditorFormTest.Writes() {
+        @Volatile var name: String? = "Ada"
+        override fun query(uri: Uri, projection: Array<out String>?, selection: String?, selectionArgs: Array<out String>?, sortOrder: String?): Cursor {
+            val columns = projection ?: arrayOf("_id")
+            val rows = MatrixCursor(columns)
+            val shown = name
+            if (uri.pathSegments.firstOrNull() == "contacts" && shown != null) {
+                val row = mapOf(ContactsContract.Contacts._ID to 1L, ContactsContract.Contacts.LOOKUP_KEY to "lookup1", ContactsContract.Contacts.DISPLAY_NAME_PRIMARY to shown)
+                rows.addRow(columns.map { row[it] })
+            }
+            return rows
+        }
+    }
+
+    private fun bookOf(book: OnePerson, name: String?, store: ContactStore) {
+        book.name = name
+        kotlinx.coroutines.runBlocking { Shortcuts.updatePinned(compose.activity, store) }
+    }
+
+    // A person changed after they were pinned: their page and their call are drawn again under the same id, so the home
+    // screen's own icons change; gone, their page says so and the call stays; back, the page works again. As the model's
+    // test sets the resolver and the pinned shortcuts and asks for an update.
+    // https://raw.githubusercontent.com/LineageOS/android_packages_apps_Contacts/lineage-23.0/src/com/android/contacts/DynamicShortcuts.java#updatePinned
+    @Test
+    fun aPinnedPersonFollowsTheirContact() {
+        app().grantPermissions(Manifest.permission.CALL_PHONE)
+        page()
+        add("Their page")
+        val pageId = thePinned().id
+        add("Call")
+        press(inMenu(Numbers.format(compose.activity, second)))
+        compose.waitUntil(5_000) { pinned().size == 2 }
+        val callId = pinned().single { it.id != pageId }.id
+        fun shortcut(id: String) = pinned().single { it.id == id }
+        assertEquals("Marie-Christine", shortcut(pageId).shortLabel.toString())
+
+        val book = Robolectric.setupContentProvider(OnePerson::class.java, ContactsContract.AUTHORITY)
+        val store = ContactStore(compose.activity, kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default))
+        bookOf(book, "Ada", store)
+        assertEquals(setOf(pageId, callId), pinned().map { it.id }.toSet())
+        assertEquals("Ada", shortcut(pageId).shortLabel.toString())
+        assertEquals("Call Ada", shortcut(callId).longLabel.toString())
+        assertEquals(second, shortcut(callId).intent!!.data!!.schemeSpecificPart)
+        assertBadge(iconOf(shortcut(callId)), AnswerGreen.toArgb())
+
+        // Robolectric 4.18 keeps a disabled shortcut apart and refuses to pin it again, as Android does, but does not mark
+        // it: its FLAG_DISABLED (1 shl 6) is set here as its next version sets it.
+        // https://raw.githubusercontent.com/robolectric/robolectric/master/shadows/framework/src/main/java/org/robolectric/shadows/ShadowShortcutManager.java#disableShortcuts
+        val manager = compose.activity.getSystemService(ShortcutManager::class.java)
+        fun disabled(id: String) = runCatching { manager.requestPinShortcut(shortcut(id), null) }.isFailure
+        bookOf(book, null, store)
+        assertTrue("A page of nobody", disabled(pageId))
+        assertTrue("A call that still works, disabled", !disabled(callId))
+        ShortcutInfo::class.java.getMethod("addFlags", Int::class.javaPrimitiveType).invoke(shortcut(pageId), 1 shl 6)
+
+        // Drawn again from what the last update kept, not from the first pin.
+        bookOf(book, "Ada Lovelace", store)
+        assertTrue("Back, still disabled", !disabled(pageId))
+        assertEquals("Ada Lovelace", shortcut(pageId).shortLabel.toString())
+    }
+
+    // The contacts read, then changed by anyone: each time the faces on screen are told to read their photo again.
+    // https://github.com/robolectric/robolectric/blob/master/robolectric/src/test/java/org/robolectric/shadows/ShadowContentResolverTest.java#shouldRegisterContentObservers
+    @Test
+    fun theFacesAreReadAgainWithTheContacts() {
+        Robolectric.setupContentProvider(OnePerson::class.java, ContactsContract.AUTHORITY)
+        val store = ContactStore(compose.activity, kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default))
+        fun after(before: Int, what: String) = compose.waitUntil(what, 5_000) {
+            shadowOf(Looper.getMainLooper()).idle()
+            com.yaz.contacts.ui.component.ContactPhotoManager.refreshes > before
+        }
+        val start = com.yaz.contacts.ui.component.ContactPhotoManager.refreshes
+        store.refresh()
+        after(start, "Not read again with the contacts")
+        val read = com.yaz.contacts.ui.component.ContactPhotoManager.refreshes
+        compose.activity.contentResolver.notifyChange(ContactsContract.Contacts.CONTENT_URI, null)
+        after(read, "Not read again when a contact changes")
+    }
+
     // The choices over the page, drawn as LongPressMenuScreenshotTest draws a menu (a dialog is a window of its own).
     @Test
     fun addToTheHomeScreenPictures() {

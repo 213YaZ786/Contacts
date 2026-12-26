@@ -50,14 +50,14 @@ import com.yaz.contacts.ui.icon.AppIcons
  * the middle, with how to take them out of the phone they were on.
  */
 @Composable
-internal fun FirstImport(padding: PaddingValues, onImportFile: () -> Unit, onImportSim: () -> Unit) {
+internal fun FirstImport(padding: PaddingValues, onImportFile: () -> Unit, onImportSim: () -> Unit, scroll: androidx.compose.foundation.ScrollState = rememberScrollState()) {
     val haptics = rememberHaptics()
     // Centred while it fits; longer (the steps open), it scrolls under the floating panes. The centre is that of the
     // block with its steps folded: a step opens downwards, and nothing above it moves under the finger.
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
     val folded = remember(maxWidth, maxHeight) { intArrayOf(Int.MAX_VALUE) }
     Box(
-        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = maxHeight).padding(padding).padding(horizontal = PageGutter, vertical = 24.dp),
+        Modifier.fillMaxWidth().verticalScroll(scroll).heightIn(min = maxHeight).padding(padding).padding(horizontal = PageGutter, vertical = 24.dp),
         propagateMinConstraints = true
     ) {
         Column(Modifier.layout { measurable, constraints ->
