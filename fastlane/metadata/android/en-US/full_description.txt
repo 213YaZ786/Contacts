@@ -1,0 +1,9 @@
+Contacts holds everyone on your phone and in your accounts, with your favourites on top.
+
+Each person has their page in their own colours: call, message, email, birthdays, their ringtone, and the picture that fills the screen when they call. Search finds a name, a number, an email or a company.
+
+Share your card as a QR code or by touching another phone, scan a business card, merge people saved twice, and get a deleted contact back for 30 days.
+
+Private contacts stay sealed in the app. One file that only your passphrase opens moves everyone to a new phone.
+
+No account, no tracking, no ads. The app connects only to GitHub.

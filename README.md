@@ -1,6 +1,10 @@
+<img src="fastlane/metadata/android/en-US/images/icon.png" width="96" alt="">
+
 # Contacts
 
 A contacts app for Android. No account, no tracking, no ads.
+
+## What it does
 
 - Everyone on your phone and in your accounts: favourites on top, A to Z
   with the letters at the edge, search by name, number, email or company,
@@ -47,17 +51,14 @@ A contacts app for Android. No account, no tracking, no ads.
 - Light and dark themes in your wallpaper's colours; two panes on a
   tablet.
 
-Contacts stay in Android's own contacts and in your accounts (Google,
-CardDAV), where your other apps find them. The app connects only to
-GitHub, to check for its own updates and, once on your tap, to fetch the
-data that reads business cards. With [Store](https://github.com/213YaZ786/Store),
-our installer, on the phone, one permission lets Contacts tell Store when
-it opens and when you leave it, and Store keeps it up to date. Private
-contacts and the lock screen never show in screenshots, recordings or
-casting.
-
 Works best with [Dialer](https://github.com/213YaZ786/Dialer) and
 [SMS](https://github.com/213YaZ786/SMS), and with any phone and messaging app.
+
+## Install
+
+Android 12 or newer. Install and update it with
+[Store](https://github.com/213YaZ786/Store), or download the APK from
+[Releases](https://github.com/213YaZ786/Contacts/releases).
 
 ## Check the file
 
@@ -67,7 +68,17 @@ Each release gives the file's SHA-512 and SHA-256 and the SHA-256 of the certifi
 - The certificate: `apksigner verify --print-certs Contacts-<version>.apk` must give `f006b86dadc9be1c68deab3f53500dc04f7cb03a69d5bbd79daa0cad8160431b`.
 - Where it was built: `gh attestation verify Contacts-<version>.apk -R 213YaZ786/Contacts`.
 
-## Licence
+## Privacy
+
+Contacts stay in Android's own contacts and in your accounts (Google,
+CardDAV), where your other apps find them. The app connects only to
+GitHub, to check for its own updates and, once on your tap, to fetch the
+data that reads business cards. With Store on the phone, one permission
+lets Contacts tell Store when it opens and when you leave it, and Store
+keeps it up to date. Private contacts and the lock screen never show in
+screenshots, recordings or casting.
+
+## Thanks
 
 MIT. Phone numbers: libphonenumber (Apache 2.0). QR codes: ZXing
 (Apache 2.0). Camera: CameraX (Apache 2.0). Text reading: Tesseract and
